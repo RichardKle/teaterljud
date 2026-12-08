@@ -28,6 +28,20 @@ button:active{transform:scale(.98)}button.secondary{background:#293650;color:#f4
 .hint{color:var(--muted);font-size:13px;line-height:1.45}.filebtn{display:block;text-align:center;background:#293650;color:#fff;padding:13px;border-radius:12px;font-weight:700;cursor:pointer;border:1px solid #3a4967}input[type=file]{display:none}
 footer{text-align:center;color:#71809a;font-size:12px;padding:14px}
 @media(min-width:600px){body{padding-left:22px;padding-right:22px}.panel{padding:19px}}
+
+/* Mobil stående: ge ljudnamnet hela tillgängliga bredden */
+@media (max-width: 599px) and (orientation: portrait) {
+  main { width:100%; max-width:100%; }
+  .track { display:block !important; width:100% !important; min-width:0 !important; }
+  .track-head { display:flex !important; width:100% !important; min-width:0 !important; align-items:flex-start; gap:10px; }
+  .num { flex:0 0 24px !important; width:24px !important; }
+  .trackname { flex:1 1 0% !important; display:block !important; width:auto !important; min-width:0 !important; max-width:none !important; white-space:normal !important; overflow-wrap:break-word !important; word-break:normal !important; }
+  .track small { display:block; white-space:normal !important; overflow-wrap:anywhere; }
+  .track .track-actions { display:flex !important; flex-wrap:wrap !important; width:calc(100% - 34px) !important; min-width:0 !important; margin:9px 0 0 34px !important; }
+  .track .track-actions button { flex:0 0 auto !important; max-width:100%; white-space:nowrap; }
+  .panel > .row { flex-wrap:wrap; }
+  #sortBtn, #clearBtn { min-width:0; }
+}
 </style>
 </head>
 <body>
