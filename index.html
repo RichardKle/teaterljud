@@ -24,7 +24,7 @@ button:active{transform:scale(.98)}button.secondary{background:#293650;color:#f4
 .status{color:var(--muted);font-size:13px;text-align:center;margin:10px 0 0;min-height:18px}
 .now{font-size:19px;font-weight:750;text-align:center;min-height:26px;margin:4px 0 2px}
 .progress{height:5px;background:#303c55;border-radius:10px;overflow:hidden;margin-top:12px}.bar{height:100%;width:0;background:var(--accent);transition:width .15s linear}
-.tracklist{list-style:none;padding:0;margin:8px 0 0}.track{display:block!important;width:100%!important;min-width:0;padding:12px 8px;border-top:1px solid #2a3650}.track.active{background:#26334e;border-radius:10px}.track-head{display:grid;grid-template-columns:26px minmax(0,1fr);column-gap:10px;align-items:start;width:100%;min-width:0}.num{color:var(--muted);width:24px;text-align:center;font-variant-numeric:tabular-nums;padding-top:2px}.trackname{display:block;min-width:0;width:100%;max-width:100%;overflow-wrap:anywhere;word-break:normal;white-space:normal;font-weight:600;line-height:1.35}.track small{display:block;color:var(--muted);font-weight:400;margin-top:2px;overflow-wrap:anywhere}.track .track-actions{display:flex;flex-wrap:wrap;gap:7px;min-width:0;width:100%;margin:9px 0 0 36px}.track button{padding:9px 11px;font-size:13px;flex:0 0 auto;white-space:nowrap}
+.tracklist{list-style:none;padding:0;margin:8px 0 0}.track{display:block!important;width:100%!important;min-width:0;padding:12px 8px;border-top:1px solid #2a3650}.track.active{background:#26334e;border-radius:10px}.track-head{display:grid;grid-template-columns:26px minmax(0,1fr);column-gap:10px;align-items:start;width:100%;min-width:0}.num{color:var(--muted);width:24px;text-align:center;font-variant-numeric:tabular-nums;padding-top:2px}.trackname{display:block;min-width:0;width:100%;max-width:100%;overflow-wrap:anywhere;word-break:normal;white-space:normal;font-weight:600;line-height:1.35}.track small{display:block;color:var(--muted);font-weight:400;margin-top:2px;overflow-wrap:anywhere}.track .track-actions{display:flex;flex-wrap:wrap;gap:7px;min-width:0;width:100%;margin:9px 0 0 36px}.track button{padding:9px 11px;font-size:13px;flex:0 0 auto;white-space:nowrap;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .hint{color:var(--muted);font-size:13px;line-height:1.45}.filebtn{display:block;text-align:center;background:#293650;color:#fff;padding:13px;border-radius:12px;font-weight:700;cursor:pointer;border:1px solid #3a4967}input[type=file]{display:none}
 footer{text-align:center;color:#71809a;font-size:12px;padding:14px}
 @media(min-width:600px){body{padding-left:22px;padding-right:22px}.panel{padding:19px}}
@@ -134,7 +134,32 @@ function releaseUrl(){if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=nul
 async function playTrack(i){if(i<0||i>=tracks.length)return;audio.pause();releaseUrl();current=i;objectUrl=URL.createObjectURL(tracks[i].blob);audio.src=objectUrl;isPaused=false;$('pauseBtn').textContent='Ⅱ Paus';$('nowPlaying').textContent=tracks[i].name;setStatus(`Spelar ljud ${i+1} av ${tracks.length}`);render();try{await audio.play();}catch(e){setStatus('Tryck på Spela för att starta ljudet.');}}
 function playNext(){if(!tracks.length)return;const next=current+1;if(next>=tracks.length){setStatus('Listan är slut. Välj ett ljud eller börja om.');return;}playTrack(next);}
 function stop(){audio.pause();audio.currentTime=0;isPaused=false;$('pauseBtn').textContent='Ⅱ Paus';setStatus(current>=0?'Stoppad: '+tracks[current].name:'Stoppad');$('progressBar').style.width='0%';}
-function move(trackId,delta){if(reorderBusy)return;const i=tracks.findIndex(x=>x.id===trackId),j=i+delta;if(i<0||j<0||j>=tracks.length)return;reorderBusy=true;const a=tracks[i],b=tracks[j];tracks[i]=b;tracks[j]=a;if(current===i)current=j;else if(current===j)current=i;render();const t=db.transaction(STORE,'readwrite'),s=t.objectStore(STORE);tracks.forEach((x,k)=>{x.order=k;s.put(x)});t.oncomplete=()=>{reorderBusy=false;render();};t.onerror=()=>{reorderBusy=false;refresh();setStatus('Kunde inte spara den nya ordningen. Försök igen.');};}
+async function move(trackId,delta){
+ if(reorderBusy)return;
+ const from=tracks.findIndex(x=>String(x.id)===String(trackId)),to=from+delta;
+ if(from<0||to<0||to>=tracks.length)return;
+ reorderBusy=true;
+ const previous=[...tracks], next=[...tracks];
+ const [item]=next.splice(from,1);next.splice(to,0,item);
+ try{
+  await new Promise((resolve,reject)=>{
+   const transaction=db.transaction(STORE,'readwrite');
+   const store=transaction.objectStore(STORE);
+   next.forEach((track,index)=>{track.order=index;store.put(track);});
+   transaction.oncomplete=resolve;
+   transaction.onerror=()=>reject(transaction.error||new Error('Sparningen misslyckades'));
+   transaction.onabort=()=>reject(transaction.error||new Error('Sparningen avbröts'));
+  });
+  tracks=next;
+  if(current===from)current=to;else if(current===to)current=from;
+  render();
+  setStatus('Ordningen har ändrats.');
+ }catch(error){
+  tracks=previous;
+  render();
+  setStatus('Kunde inte flytta ljudet. Försök igen.');
+ }finally{reorderBusy=false;render();}
+}
 async function remove(i){if(!confirm(`Ta bort "${tracks[i].name}"?`))return;if(current===i){stop();current=-1;releaseUrl();$('nowPlaying').textContent='Inget ljud valt';}await deleteTrack(tracks[i].id);await refresh();}
 $('fileInput').addEventListener('change',async e=>{const files=[...e.target.files];for(const f of files){if(f.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|aiff|aif|ogg)$/i.test(f.name))await saveTrack(f);}await refresh();setStatus(`${files.length} fil(er) tillagda`);e.target.value='';});
 $('sortBtn').onclick=sortTracks;
