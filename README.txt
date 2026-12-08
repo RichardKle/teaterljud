@@ -1,8 +1,7 @@
-TEATERLJUD
+Teaterljud
 
-Uppdaterad version med förbättrad sortering av ljudlistan.
-Pilarna uppåt och nedåt kan användas flera gånger i följd. Den nya ordningen sparas lokalt och läses in igen när appen öppnas.
+Ljudfiler sparas lokalt i webbläsaren på enheten.
+Du kan skapa flera ljudlistor, byta mellan dem, byta namn och ta bort listor.
+Varje lista har egna ljudfiler och egen ordning.
 
-Ladda upp hela den här mappen till samma Netlify-webbplats som tidigare. Ta inte bort webbplatsen.
-
-Egna ljudfiler sparas lokalt i webbläsarens IndexedDB. Rensa inte webbplatsdata om du vill behålla ljuden.
+Publicera filerna i GitHub Pages från main / (root).

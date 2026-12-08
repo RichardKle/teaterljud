@@ -36,7 +36,7 @@ footer{text-align:center;color:#71809a;font-size:12px;padding:14px}
 
  <section class="panel">
   <label for="showName">Föreställning</label>
-  <div class="row"><input id="showName" type="text" value="Min föreställning" maxlength="60"><button class="secondary" id="renameBtn">Spara namn</button></div>
+  <div class="row"><select id="showSelect" aria-label="Välj ljudlista"></select><button class="secondary" id="newShowBtn">＋ Ny lista</button></div><div class="row" style="margin-top:9px"><button class="secondary" id="renameBtn">Byt namn</button><button class="danger" id="deleteShowBtn">Ta bort lista</button></div>
  </section>
 
  <section class="panel">
@@ -56,7 +56,7 @@ footer{text-align:center;color:#71809a;font-size:12px;padding:14px}
  </section>
 
  <section class="panel">
-  <div class="row" style="align-items:center"><div><strong>Ljudlista</strong><div class="hint" id="countLabel">0 ljud</div></div><button class="secondary" id="clearBtn">Rensa lista</button></div>
+  <div class="row" style="align-items:center"><div><strong id="listHeading">Ljudlista</strong><div class="hint" id="countLabel">0 ljud</div></div><button class="secondary" id="clearBtn">Rensa lista</button></div>
   <label class="filebtn" for="fileInput" style="margin-top:13px">＋ Lägg till ljudfiler</label>
   <input id="fileInput" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.aiff,.aif,.ogg" multiple>
   <div class="hint" style="margin-top:9px">Tips: välj flera filer samtidigt. Ljuden sparas i den här webbläsaren på telefonen.</div>
@@ -66,14 +66,18 @@ footer{text-align:center;color:#71809a;font-size:12px;padding:14px}
 </main>
 <audio id="audio" preload="metadata"></audio>
 <script>
-const DB_NAME='TeaterljudDB', STORE='tracks';
-let db, tracks=[], current=-1, objectUrl=null, isPaused=false, activeShow='Min föreställning', reorderBusy=false;
+const DB_NAME='TeaterljudDB', STORE='tracks', SHOWS='shows';
+let db, tracks=[], shows=[], current=-1, objectUrl=null, isPaused=false, activeShowId='default', reorderBusy=false;
 const $=id=>document.getElementById(id);
 const audio=$('audio');
-function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'id',autoIncrement:true});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,2);req.onupgradeneeded=()=>{const d=req.result, t=req.transaction;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'id',autoIncrement:true});if(!d.objectStoreNames.contains(SHOWS))d.createObjectStore(SHOWS,{keyPath:'id'});if(req.oldVersion<2&&d.objectStoreNames.contains(STORE)){const cursor=t.objectStore(STORE).openCursor();cursor.onsuccess=()=>{const c=cursor.result;if(c){const v=c.value;if(!v.showId){v.showId='default';c.update(v);}c.continue();}};}};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 function tx(mode='readonly'){return db.transaction(STORE,mode).objectStore(STORE);}
-function saveTrack(file){return new Promise((resolve,reject)=>{const req=tx('readwrite').add({name:file.name.replace(/\.[^.]+$/,''),filename:file.name,blob:file,added:Date.now()});req.onsuccess=()=>resolve();req.onerror=()=>reject(req.error);});}
-function loadTracks(){return new Promise((resolve,reject)=>{const req=tx().getAll();req.onsuccess=()=>resolve(req.result.sort((a,b)=>(a.order??a.id)-(b.order??b.id)));req.onerror=()=>reject(req.error);});}
+function saveTrack(file){return new Promise((resolve,reject)=>{const req=tx('readwrite').add({showId:activeShowId,name:file.name.replace(/\.[^.]+$/,''),filename:file.name,blob:file,added:Date.now()});req.onsuccess=()=>resolve();req.onerror=()=>reject(req.error);});}
+function loadTracks(){return new Promise((resolve,reject)=>{const req=tx().getAll();req.onsuccess=()=>resolve(req.result.filter(x=>(x.showId||'default')===activeShowId).sort((a,b)=>(a.order??a.id)-(b.order??b.id)));req.onerror=()=>reject(req.error);});}
+function showTx(mode='readonly'){return db.transaction(SHOWS,mode).objectStore(SHOWS);}
+function loadShows(){return new Promise((resolve,reject)=>{const req=showTx().getAll();req.onsuccess=()=>resolve(req.result.sort((a,b)=>a.name.localeCompare(b.name,'sv')));req.onerror=()=>reject(req.error);});}
+async function ensureDefaultShow(){let all=await loadShows();if(!all.some(x=>x.id==='default')){await new Promise((resolve,reject)=>{const r=showTx('readwrite').put({id:'default',name:(localStorage.getItem('teaterljud-show')||'Min föreställning'),created:Date.now()});r.onsuccess=resolve;r.onerror=()=>reject(r.error);});all=await loadShows();}shows=all;if(!shows.some(x=>x.id===activeShowId))activeShowId='default';renderShows();}
+function renderShows(){$('showSelect').innerHTML='';shows.forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name;$('showSelect').appendChild(o);});$('showSelect').value=activeShowId;$('listHeading').textContent=shows.find(x=>x.id===activeShowId)?.name||'Ljudlista';}
 function deleteTrack(id){return new Promise((resolve,reject)=>{const req=tx('readwrite').delete(id);req.onsuccess=resolve;req.onerror=()=>reject(req.error);});}
 function setStatus(s){$('status').textContent=s;}
 function fmt(t){if(!Number.isFinite(t))return'—:—';let m=Math.floor(t/60),s=Math.floor(t%60);return `${m}:${String(s).padStart(2,'0')}`;}
@@ -91,7 +95,7 @@ function render(){
  });
  $('goBtn').disabled=!tracks.length;$('prevBtn').disabled=!tracks.length||current<=0;$('pauseBtn').disabled=current<0;$('stopBtn').disabled=current<0;$('backBtn').disabled=current<0;$('nextBtn').disabled=!tracks.length;
 }
-async function refresh(){tracks=await loadTracks();if(current>=tracks.length)current=tracks.length-1;render();}
+async function refresh(){tracks=await loadTracks();if(current>=tracks.length)current=tracks.length-1;render();renderShows();}
 function releaseUrl(){if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null;}}
 async function playTrack(i){if(i<0||i>=tracks.length)return;audio.pause();releaseUrl();current=i;objectUrl=URL.createObjectURL(tracks[i].blob);audio.src=objectUrl;isPaused=false;$('pauseBtn').textContent='Ⅱ Paus';$('nowPlaying').textContent=tracks[i].name;setStatus(`Spelar ljud ${i+1} av ${tracks.length}`);render();try{await audio.play();}catch(e){setStatus('Tryck på Spela för att starta ljudet.');}}
 function playNext(){if(!tracks.length)return;const next=current+1;if(next>=tracks.length){setStatus('Listan är slut. Välj ett ljud eller börja om.');return;}playTrack(next);}
@@ -113,12 +117,15 @@ $('backBtn').onclick=()=>{
  $('progressBar').style.width='0%';
  setStatus('Tillbaka på 0:00. Tryck GO när du vill starta.');
 };
-$('clearBtn').onclick=async()=>{if(!tracks.length)return;if(!confirm('Ta bort alla ljud från den här listan?'))return;stop();current=-1;releaseUrl();const t=db.transaction(STORE,'readwrite');t.objectStore(STORE).clear();t.oncomplete=()=>{refresh();$('nowPlaying').textContent='Inget ljud valt';setStatus('Listan är rensad');};};
-$('renameBtn').onclick=()=>{activeShow=$('showName').value.trim()||'Min föreställning';localStorage.setItem('teaterljud-show',activeShow);setStatus('Föreställningens namn sparat');};
+$('clearBtn').onclick=async()=>{if(!tracks.length)return;if(!confirm('Ta bort alla ljud från den här listan?'))return;stop();current=-1;releaseUrl();const t=db.transaction(STORE,'readwrite'),s=t.objectStore(STORE);tracks.forEach(x=>s.delete(x.id));t.oncomplete=()=>{refresh();$('nowPlaying').textContent='Inget ljud valt';setStatus('Listan är rensad');};};
+$('showSelect').onchange=async()=>{stop();current=-1;releaseUrl();activeShowId=$('showSelect').value;$('nowPlaying').textContent='Inget ljud valt';await refresh();setStatus('Öppnade listan '+(shows.find(x=>x.id===activeShowId)?.name||''));};
+$('newShowBtn').onclick=async()=>{const name=prompt('Vad ska den nya ljudlistan heta?');if(!name||!name.trim())return;const id='show-'+Date.now();await new Promise((resolve,reject)=>{const r=showTx('readwrite').add({id,name:name.trim(),created:Date.now()});r.onsuccess=resolve;r.onerror=()=>reject(r.error);});activeShowId=id;current=-1;stop();releaseUrl();await ensureDefaultShow();await refresh();$('nowPlaying').textContent='Inget ljud valt';setStatus('Ny lista skapad: '+name.trim());};
+$('renameBtn').onclick=async()=>{const currentShow=shows.find(x=>x.id===activeShowId);if(!currentShow)return;const name=prompt('Nytt namn på listan:',currentShow.name);if(!name||!name.trim())return;currentShow.name=name.trim();await new Promise((resolve,reject)=>{const r=showTx('readwrite').put(currentShow);r.onsuccess=resolve;r.onerror=()=>reject(r.error);});await ensureDefaultShow();setStatus('Listan har bytt namn');};
+$('deleteShowBtn').onclick=async()=>{if(shows.length<=1){alert('Du måste ha minst en ljudlista kvar.');return;}const currentShow=shows.find(x=>x.id===activeShowId);if(!confirm('Ta bort listan +currentShow.name+ och dess ljudfiler?'))return;const t=db.transaction([STORE,SHOWS],'readwrite'),s=t.objectStore(STORE),cursor=s.openCursor();cursor.onsuccess=()=>{const c=cursor.result;if(c){if((c.value.showId||'default')===activeShowId)c.delete();c.continue();}};t.objectStore(SHOWS).delete(activeShowId);t.oncomplete=async()=>{activeShowId='default';current=-1;stop();releaseUrl();await ensureDefaultShow();await refresh();$('nowPlaying').textContent='Inget ljud valt';setStatus('Listan är borttagen');};};
 $('helpBtn').onclick=()=>alert('Så använder du Teaterljud:\n\n1. Lägg till ljudfiler.\n2. Ändra ordningen med pilarna.\n3. Tryck STARTA NÄSTA när du vill spela nästa ljud.\n4. Ljudet spelas klart och nästa startar inte automatiskt.\n5. Backa hoppar till början av aktuellt ljud utan att starta det. Tryck GO för att spela.\nPaus och Stopp styr ljudet som spelas.\n\nFilerna sparas lokalt i webbläsaren på den här telefonen. Rensa inte webbplatsdata om du vill behålla dem.');
 audio.addEventListener('ended',()=>{setStatus('Klart. Tryck STARTA NÄSTA när du vill spela vidare.');$('progressBar').style.width='100%';});
 audio.addEventListener('timeupdate',()=>{if(audio.duration)$('progressBar').style.width=(audio.currentTime/audio.duration*100)+'%';});
 audio.addEventListener('error',()=>setStatus('Kunde inte spela filen. Prova MP3 eller WAV.'));
-(async()=>{try{db=await openDB();activeShow=localStorage.getItem('teaterljud-show')||activeShow;$('showName').value=activeShow;await refresh();if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});}catch(e){setStatus('Kunde inte öppna lokal lagring i den här webbläsaren.');}})();
+(async()=>{try{db=await openDB();await ensureDefaultShow();await refresh();if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});}catch(e){setStatus('Kunde inte öppna lokal lagring i den här webbläsaren.');}})();
 </script>
 </body></html>
