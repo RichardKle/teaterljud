@@ -56,7 +56,7 @@ footer{text-align:center;color:#71809a;font-size:12px;padding:14px}
  </section>
 
  <section class="panel">
-  <div class="row" style="align-items:center"><div><strong id="listHeading">Ljudlista</strong><div class="hint" id="countLabel">0 ljud</div></div><button class="secondary" id="clearBtn">Rensa lista</button></div>
+  <div class="row" style="align-items:center"><div><strong id="listHeading">Ljudlista</strong><div class="hint" id="countLabel">0 ljud</div></div><button class="secondary" id="sortBtn">↕ Sortera A–Ö / 01–99</button><button class="secondary" id="clearBtn">Rensa lista</button></div>
   <label class="filebtn" for="fileInput" style="margin-top:13px">＋ Lägg till ljudfiler</label>
   <input id="fileInput" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.aiff,.aif,.ogg" multiple>
   <div class="hint" style="margin-top:9px">Tips: välj flera filer samtidigt. Ljuden sparas i den här webbläsaren på telefonen.</div>
@@ -79,6 +79,10 @@ function loadShows(){return new Promise((resolve,reject)=>{const req=showTx().ge
 async function ensureDefaultShow(){let all=await loadShows();if(!all.some(x=>x.id==='default')){await new Promise((resolve,reject)=>{const r=showTx('readwrite').put({id:'default',name:(localStorage.getItem('teaterljud-show')||'Min föreställning'),created:Date.now()});r.onsuccess=resolve;r.onerror=()=>reject(r.error);});all=await loadShows();}shows=all;if(!shows.some(x=>x.id===activeShowId))activeShowId='default';renderShows();}
 function renderShows(){$('showSelect').innerHTML='';shows.forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name;$('showSelect').appendChild(o);});$('showSelect').value=activeShowId;$('listHeading').textContent=shows.find(x=>x.id===activeShowId)?.name||'Ljudlista';}
 function deleteTrack(id){return new Promise((resolve,reject)=>{const req=tx('readwrite').delete(id);req.onsuccess=resolve;req.onerror=()=>reject(req.error);});}
+function updateTrack(id,changes){return new Promise((resolve,reject)=>{const r=tx('readwrite').get(id);r.onsuccess=()=>{if(!r.result){reject(new Error('Ljudfilen hittades inte'));return;}Object.assign(r.result,changes);const w=tx('readwrite').put(r.result);w.onsuccess=resolve;w.onerror=()=>reject(w.error);};r.onerror=()=>reject(r.error);});}
+async function renameTrack(id){const track=tracks.find(x=>x.id===id);if(!track)return;const name=prompt('Nytt namn på ljudet:',track.name);if(name===null||!name.trim())return;await updateTrack(id,{name:name.trim()});await refresh();setStatus('Ljudet har bytt namn');}
+async function sortTracks(){if(tracks.length<2)return;const playingId=current>=0?tracks[current].id:null;tracks.sort((a,b)=>a.name.localeCompare(b.name,'sv',{numeric:true,sensitivity:'base'}));const t=db.transaction(STORE,'readwrite'),s=t.objectStore(STORE);tracks.forEach((x,k)=>{x.order=k;s.put(x)});t.oncomplete=()=>{current=playingId?tracks.findIndex(x=>x.id===playingId):-1;render();setStatus('Listan sorterades efter namn och nummer');};t.onerror=()=>setStatus('Kunde inte spara sorteringen. Försök igen.');}
+
 function setStatus(s){$('status').textContent=s;}
 function fmt(t){if(!Number.isFinite(t))return'—:—';let m=Math.floor(t/60),s=Math.floor(t%60);return `${m}:${String(s).padStart(2,'0')}`;}
 function render(){
@@ -90,8 +94,9 @@ function render(){
  const play=document.createElement('button');play.className='secondary';play.textContent='Spela';play.onclick=()=>playTrack(i);
  const up=document.createElement('button');up.className='secondary';up.textContent='↑';up.disabled=i===0||reorderBusy;up.onclick=()=>move(t.id,-1);
  const down=document.createElement('button');down.className='secondary';down.textContent='↓';down.disabled=i===tracks.length-1||reorderBusy;down.onclick=()=>move(t.id,1);
+ const edit=document.createElement('button');edit.className='secondary';edit.textContent='Byt namn';edit.onclick=()=>renameTrack(t.id);
  const del=document.createElement('button');del.className='danger';del.textContent='×';del.setAttribute('aria-label','Ta bort');del.onclick=()=>remove(i);
- li.append(n,name,play,up,down,del);$('trackList').appendChild(li);
+ li.append(n,name,play,edit,up,down,del);$('trackList').appendChild(li);
  });
  $('goBtn').disabled=!tracks.length;$('prevBtn').disabled=!tracks.length||current<=0;$('pauseBtn').disabled=current<0;$('stopBtn').disabled=current<0;$('backBtn').disabled=current<0;$('nextBtn').disabled=!tracks.length;
 }
@@ -117,7 +122,7 @@ $('backBtn').onclick=()=>{
  $('progressBar').style.width='0%';
  setStatus('Tillbaka på 0:00. Tryck GO när du vill starta.');
 };
-$('clearBtn').onclick=async()=>{if(!tracks.length)return;if(!confirm('Ta bort alla ljud från den här listan?'))return;stop();current=-1;releaseUrl();const t=db.transaction(STORE,'readwrite'),s=t.objectStore(STORE);tracks.forEach(x=>s.delete(x.id));t.oncomplete=()=>{refresh();$('nowPlaying').textContent='Inget ljud valt';setStatus('Listan är rensad');};};
+$('sortBtn').onclick=sortTracks;\n$('clearBtn').onclick=async()=>{if(!tracks.length)return;if(!confirm('Ta bort alla ljud från den här listan?'))return;stop();current=-1;releaseUrl();const t=db.transaction(STORE,'readwrite'),s=t.objectStore(STORE);tracks.forEach(x=>s.delete(x.id));t.oncomplete=()=>{refresh();$('nowPlaying').textContent='Inget ljud valt';setStatus('Listan är rensad');};};
 $('showSelect').onchange=async()=>{stop();current=-1;releaseUrl();activeShowId=$('showSelect').value;$('nowPlaying').textContent='Inget ljud valt';await refresh();setStatus('Öppnade listan '+(shows.find(x=>x.id===activeShowId)?.name||''));};
 $('newShowBtn').onclick=async()=>{const name=prompt('Vad ska den nya ljudlistan heta?');if(!name||!name.trim())return;const id='show-'+Date.now();await new Promise((resolve,reject)=>{const r=showTx('readwrite').add({id,name:name.trim(),created:Date.now()});r.onsuccess=resolve;r.onerror=()=>reject(r.error);});activeShowId=id;current=-1;stop();releaseUrl();await ensureDefaultShow();await refresh();$('nowPlaying').textContent='Inget ljud valt';setStatus('Ny lista skapad: '+name.trim());};
 $('renameBtn').onclick=async()=>{const currentShow=shows.find(x=>x.id===activeShowId);if(!currentShow)return;const name=prompt('Nytt namn på listan:',currentShow.name);if(!name||!name.trim())return;currentShow.name=name.trim();await new Promise((resolve,reject)=>{const r=showTx('readwrite').put(currentShow);r.onsuccess=resolve;r.onerror=()=>reject(r.error);});await ensureDefaultShow();setStatus('Listan har bytt namn');};
