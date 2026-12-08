@@ -24,7 +24,7 @@ button:active{transform:scale(.98)}button.secondary{background:#293650;color:#f4
 .status{color:var(--muted);font-size:13px;text-align:center;margin:10px 0 0;min-height:18px}
 .now{font-size:19px;font-weight:750;text-align:center;min-height:26px;margin:4px 0 2px}
 .progress{height:5px;background:#303c55;border-radius:10px;overflow:hidden;margin-top:12px}.bar{height:100%;width:0;background:var(--accent);transition:width .15s linear}
-.tracklist{list-style:none;padding:0;margin:8px 0 0}.track{display:flex;gap:9px;align-items:center;padding:10px 8px;border-top:1px solid #2a3650}.track.active{background:#26334e;border-radius:10px}.num{color:var(--muted);width:24px;text-align:center;font-variant-numeric:tabular-nums}.trackname{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}.track small{display:block;color:var(--muted);font-weight:400;margin-top:2px}.track button{padding:8px 10px;font-size:12px;flex:0 0 auto}
+.tracklist{list-style:none;padding:0;margin:8px 0 0}.track{display:grid;grid-template-columns:26px minmax(0,1fr);column-gap:10px;row-gap:8px;align-items:center;padding:12px 8px;border-top:1px solid #2a3650}.track.active{background:#26334e;border-radius:10px}.num{color:var(--muted);width:24px;text-align:center;font-variant-numeric:tabular-nums}.trackname{grid-column:2;grid-row:1;min-width:0;width:100%;overflow-wrap:break-word;word-break:normal;white-space:normal;font-weight:600;line-height:1.35}.track small{display:block;color:var(--muted);font-weight:400;margin-top:2px}.track .num{grid-column:1;grid-row:1;align-self:start;padding-top:2px}.track .track-actions{grid-column:2;display:flex;flex-wrap:wrap;gap:7px;min-width:0}.track button{padding:9px 11px;font-size:13px;flex:0 0 auto;white-space:nowrap}
 .hint{color:var(--muted);font-size:13px;line-height:1.45}.filebtn{display:block;text-align:center;background:#293650;color:#fff;padding:13px;border-radius:12px;font-weight:700;cursor:pointer;border:1px solid #3a4967}input[type=file]{display:none}
 footer{text-align:center;color:#71809a;font-size:12px;padding:14px}
 @media(min-width:600px){body{padding-left:22px;padding-right:22px}.panel{padding:19px}}
@@ -110,7 +110,8 @@ function render(){
  const up=document.createElement('button');up.className='secondary';up.textContent='↑';up.disabled=i===0||reorderBusy;up.onclick=()=>move(t.id,-1);
  const down=document.createElement('button');down.className='secondary';down.textContent='↓';down.disabled=i===tracks.length-1||reorderBusy;down.onclick=()=>move(t.id,1);
  const del=document.createElement('button');del.className='danger';del.textContent='×';del.setAttribute('aria-label','Ta bort');del.onclick=()=>remove(i);
- li.append(n,name,play,rename,up,down,del);$('trackList').appendChild(li);
+ const actions=document.createElement('div');actions.className='track-actions';actions.append(play,rename,up,down,del);
+ li.append(n,name,actions);$('trackList').appendChild(li);
  });
  $('goBtn').disabled=!tracks.length;$('prevBtn').disabled=!tracks.length||current<=0;$('pauseBtn').disabled=current<0;$('stopBtn').disabled=current<0;$('backBtn').disabled=current<0;$('nextBtn').disabled=!tracks.length;
 }
