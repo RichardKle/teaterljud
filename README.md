@@ -1,2 +1,0 @@
-# teaterljud
-Play stop iphone
