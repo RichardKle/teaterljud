@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Teaterljud">
+<link rel="manifest" href="./manifest.json">
+<title>Teaterljud</title>
+<style>
+:root{
+  color-scheme:dark;--bg:#0b1220;--panel:#172235;--panel2:#223149;
+  --text:#f7f8fc;--muted:#aab7ca;--accent:#f4bd50;--green:#32c48d;
+  --red:#ef7379;--line:#34445e;
+}
+*{box-sizing:border-box}
+html{min-height:100%;background:var(--bg)}
+body{
+  margin:0;min-height:100vh;padding:calc(12px + env(safe-area-inset-top)) 14px calc(22px + env(safe-area-inset-bottom));
+  background:radial-gradient(ellipse at top,#1b2b45 0%,#0b1220 62%);
+  color:var(--text);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+main{width:min(100%,760px);margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 2px 18px}
+h1{font-size:27px;line-height:1.1;margin:0;font-weight:800;letter-spacing:-.6px}
+.sub{color:var(--muted);font-size:13px;margin-top:5px}
+.panel{background:rgba(23,34,53,.96);border:1px solid var(--line);border-radius:18px;padding:14px;margin:12px 0;box-shadow:0 8px 24px #0002}
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+h2{font-size:16px;margin:0;font-weight:750}
+button,select{font:inherit}
+button{
+  border:1px solid #465873;background:var(--panel2);color:var(--text);border-radius:12px;
+  min-height:43px;padding:9px 13px;font-weight:700;cursor:pointer;touch-action:manipulation;
+}
+button:active{transform:scale(.98)}
+button:disabled{opacity:.35;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:#18202c}
+button.green{background:var(--green);border-color:var(--green);color:#092219}
+button.danger{border-color:#87464d;color:#ffd9dc}
+button.small{min-height:36px;padding:6px 10px;font-size:14px}
+button.icon{width:42px;padding:0;font-size:19px}
+select{
+  width:100%;min-height:47px;border-radius:12px;border:1px solid #465873;
+  background:#101a2b;color:var(--text);padding:0 12px;
+}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{min-width:0}
+.row.wrap{flex-wrap:wrap}
+.row.between{justify-content:space-between}
+#listSelect{flex:1}
+#addList{white-space:nowrap}
+#fileInput{display:none}
+.file-button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:49px;border:1px solid #465873;border-radius:12px;padding:9px 13px;font-weight:800;cursor:pointer}.file-button.primary{background:var(--accent);border-color:var(--accent);color:#18202c}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.tools button{flex:1}
+.track-list{display:flex;flex-direction:column;gap:8px}
+.track{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;
+  padding:10px;background:#101a2a;border:1px solid #2d3d56;border-radius:13px;
+}
+.track.selected{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.track-main{min-width:0;display:flex;align-items:center;gap:10px;cursor:pointer}
+.track-num{width:29px;height:29px;flex:0 0 29px;border-radius:9px;background:#293a54;color:#dce5f2;display:grid;place-items:center;font-size:13px;font-weight:800}
+.track-name{font-weight:650;overflow-wrap:anywhere;line-height:1.25}
+.track-meta{font-size:12px;color:var(--muted);margin-top:3px}
+.track-actions{display:flex;gap:5px;align-items:center}
+.track-actions button{width:35px;min-height:36px;padding:0;font-size:17px}
+.empty{padding:25px 12px;text-align:center;color:var(--muted);line-height:1.5}
+.player{text-align:center}
+.now-label{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)}
+.now-name{font-size:20px;font-weight:800;overflow-wrap:anywhere;margin:7px 0 15px;min-height:25px}
+.transport{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.transport button{min-height:58px;font-size:15px}
+.transport .go{font-size:18px}
+.status{color:var(--muted);font-size:13px;min-height:19px;margin-top:11px}
+.hint{color:var(--muted);font-size:12px;line-height:1.45;margin:10px 2px 0}
+#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#f4bd50;color:#17202c;padding:10px 16px;border-radius:999px;font-weight:750;font-size:13px;box-shadow:0 5px 25px #0005;opacity:0;pointer-events:none;transition:opacity .18s;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+@media (min-width:600px){
+ body{padding-left:22px;padding-right:22px}
+ .panel{padding:18px}
+ .track{padding:12px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>🎭 Teaterljud</h1><div class="sub">Ljudkontroll för scen och föreställning</div></div>
+  <button class="small" id="helpBtn" type="button">Hjälp</button>
+</header>
+
+<section class="panel">
+  <div class="section-head"><h2>Din ljudlista</h2></div>
+  <div class="row">
+    <select id="listSelect" aria-label="Välj ljudlista"></select>
+    <button id="addList" class="small" type="button">+ Ny lista</button>
+  </div>
+  <div class="tools">
+    <button id="renameList" class="small" type="button">Byt listnamn</button>
+    <button id="deleteList" class="small danger" type="button">Ta bort lista</button>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="section-head"><h2>Ljudfiler</h2><span id="trackCount" class="sub">0 ljud</span></div>
+  <label class="file-button primary" for="fileInput">＋ Lägg till ljudfiler</label>
+  <input id="fileInput" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.aiff,.aif,.ogg" multiple>
+  <div class="tools">
+    <button id="sortBtn" type="button">A–Ö Sortera</button>
+    <button id="clearBtn" class="danger" type="button">Töm listan</button>
+  </div>
+  <div id="tracks" class="track-list" style="margin-top:12px">
+    <div class="empty">Lägg till ljudfiler för att komma igång.</div>
+  </div>
+  <div class="hint">Tryck på ett ljud för att välja det. Pilarna flyttar ljudet upp eller ner. Ordningen sparas automatiskt.</div>
+</section>
+
+<section class="panel player">
+  <div class="now-label">Valt ljud</div>
+  <div id="nowPlaying" class="now-name">Inget ljud valt</div>
+  <div class="transport">
+    <button id="backBtn" type="button">↶ BACKA</button>
+    <button id="stopBtn" type="button">■ STOPP</button>
+    <button id="pauseBtn" type="button">Ⅱ PAUS</button>
+    <button id="goBtn" class="green go" type="button">▶ GO</button>
+  </div>
+  <div id="status" class="status">Redo</div>
+</section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<audio id="audio" preload="metadata"></audio>
+<script>
+(() => {
+'use strict';
+const DB_NAME='TeaterljudDB_v1';
+const DB_VERSION=1;
+const $=id=>document.getElementById(id);
+const audio=$('audio');
+let db=null, lists=[], tracks=[], activeListId=null, selectedTrackId=null;
+let currentUrl=null, toastTimer=null, busy=false;
+
+function showToast(message){
+  const el=$('toast'); el.textContent=message; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),2100);
+}
+function setStatus(message){$('status').textContent=message;}
+function makeId(){return (crypto.randomUUID ? crypto.randomUUID() : Date.now()+'-'+Math.random().toString(16).slice(2));}
+function openDB(){
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open(DB_NAME,DB_VERSION);
+    req.onupgradeneeded=()=>{
+      const d=req.result;
+      if(!d.objectStoreNames.contains('lists')) d.createObjectStore('lists',{keyPath:'id'});
+      if(!d.objectStoreNames.contains('tracks')) {
+        const s=d.createObjectStore('tracks',{keyPath:'id'});
+        s.createIndex('listId','listId',{unique:false});
+      }
+    };
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+  });
+}
+function request(req){
+  return new Promise((resolve,reject)=>{
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+  });
+}
+function getAll(store){
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(store,'readonly'), req=tx.objectStore(store).getAll();
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+  });
+}
+async function putOne(store,value){
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(store,'readwrite');
+    tx.objectStore(store).put(value);
+    tx.oncomplete=()=>resolve();
+    tx.onerror=()=>reject(tx.error);
+    tx.onabort=()=>reject(tx.error||new Error('Avbruten lagring'));
+  });
+}
+async function deleteOne(store,id){
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(store,'readwrite');
+    tx.objectStore(store).delete(id);
+    tx.oncomplete=()=>resolve();
+    tx.onerror=()=>reject(tx.error);
+    tx.onabort=()=>reject(tx.error||new Error('Avbruten lagring'));
+  });
+}
+async function saveOrder(items){
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('tracks','readwrite');
+    const store=tx.objectStore('tracks');
+    items.forEach((t,i)=>store.put({...t,order:i}));
+    tx.oncomplete=()=>resolve();
+    tx.onerror=()=>reject(tx.error);
+    tx.onabort=()=>reject(tx.error||new Error('Kunde inte spara ordningen'));
+  });
+}
+function sortByOrder(a,b){return (a.order??0)-(b.order??0)||String(a.name).localeCompare(String(b.name),'sv',{numeric:true,sensitivity:'base'});}
+async function refresh(){
+  lists=await getAll('lists');
+  lists.sort((a,b)=>a.created-b.created);
+  if(!lists.length){
+    const first={id:makeId(),name:'Min första ljudlista',created:Date.now()};
+    await putOne('lists',first); lists=[first];
+  }
+  if(!lists.some(x=>x.id===activeListId)) activeListId=lists[0].id;
+  tracks=(await getAll('tracks')).filter(t=>t.listId===activeListId).sort(sortByOrder);
+  if(!tracks.some(t=>t.id===selectedTrackId)) selectedTrackId=tracks[0]?.id||null;
+  render();
+}
+function render(){
+  const select=$('listSelect');
+  select.innerHTML='';
+  lists.forEach(list=>{
+    const option=document.createElement('option'); option.value=list.id; option.textContent=list.name;
+    select.appendChild(option);
+  });
+  select.value=activeListId||'';
+  $('trackCount').textContent=tracks.length+' ljud';
+  const container=$('tracks'); container.innerHTML='';
+  if(!tracks.length){
+    container.innerHTML='<div class="empty">Den här listan är tom.<br>Lägg till ljudfiler ovan.</div>';
+  } else {
+    tracks.forEach((track,index)=>{
+      const item=document.createElement('div');
+      item.className='track'+(track.id===selectedTrackId?' selected':'');
+      const main=document.createElement('div'); main.className='track-main';
+      const num=document.createElement('div'); num.className='track-num'; num.textContent=index+1;
+      const titleWrap=document.createElement('div'); titleWrap.style.minWidth='0';
+      const name=document.createElement('div'); name.className='track-name'; name.textContent=track.name;
+      const meta=document.createElement('div'); meta.className='track-meta'; meta.textContent=track.fileName||'Ljudfil';
+      titleWrap.append(name,meta); main.append(num,titleWrap);
+      main.addEventListener('click',()=>selectTrack(track.id));
+      const actions=document.createElement('div'); actions.className='track-actions';
+      const up=actionButton('↑','Flytta upp',index===0,()=>moveTrack(index,-1));
+      const down=actionButton('↓','Flytta ner',index===tracks.length-1,()=>moveTrack(index,1));
+      const rename=actionButton('✎','Byt namn',false,()=>renameTrack(track));
+      const remove=actionButton('×','Ta bort ljud',false,()=>removeTrack(track));
+      actions.append(up,down,rename,remove); item.append(main,actions); container.appendChild(item);
+    });
+  }
+  const selected=tracks.find(t=>t.id===selectedTrackId);
+  $('nowPlaying').textContent=selected?selected.name:'Inget ljud valt';
+  $('backBtn').disabled=!selected;
+  $('stopBtn').disabled=!selected;
+  $('pauseBtn').disabled=!selected;
+  $('goBtn').disabled=!selected||busy;
+  $('renameList').disabled=lists.length===0;
+  $('deleteList').disabled=lists.length<=1;
+}
+function actionButton(label,title,disabled,handler){
+  const b=document.createElement('button'); b.type='button'; b.className='icon'; b.textContent=label;
+  b.title=title; b.setAttribute('aria-label',title); b.disabled=disabled||busy;
+  b.addEventListener('click',handler); return b;
+}
+function selectTrack(id){
+  selectedTrackId=id; const t=tracks.find(x=>x.id===id);
+  if(t && audio.src && audio.dataset.trackId!==id){audio.pause();audio.currentTime=0;setStatus('Valt: '+t.name);}
+  render();
+}
+async function addFiles(fileList){
+  const files=Array.from(fileList||[]).filter(f=>f.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|aiff|aif|ogg)$/i.test(f.name));
+  if(!files.length)return;
+  let order=tracks.length;
+  for(const file of files){
+    const name=file.name.replace(/\.[^.]+$/,'')||file.name;
+    await putOne('tracks',{id:makeId(),listId:activeListId,name,fileName:file.name,blob:file,order:order++,created:Date.now()});
+  }
+  $('fileInput').value='';
+  await refresh(); showToast(files.length===1?'Ljudet har lagts till':files.length+' ljud har lagts till');
+}
+async function renameTrack(track){
+  const value=prompt('Nytt namn på ljudet:',track.name);
+  if(value===null)return;
+  const name=value.trim(); if(!name){showToast('Namnet kan inte vara tomt');return;}
+  await putOne('tracks',{...track,name});
+  await refresh(); showToast('Namnet är sparat');
+}
+async function removeTrack(track){
+  if(!confirm('Ta bort "'+track.name+'" från listan?'))return;
+  if(audio.dataset.trackId===track.id){audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';}
+  await deleteOne('tracks',track.id);
+  if(selectedTrackId===track.id)selectedTrackId=null;
+  await refresh(); showToast('Ljudet är borttaget');
+}
+async function moveTrack(index,delta){
+  if(busy)return;
+  const target=index+delta;
+  if(target<0||target>=tracks.length)return;
+  busy=true; render();
+  try{
+    const reordered=tracks.slice();
+    [reordered[index],reordered[target]]=[reordered[target],reordered[index]];
+    await saveOrder(reordered);
+    tracks=reordered.map((t,i)=>({...t,order:i}));
+    render();
+  }catch(e){console.error(e);showToast('Kunde inte flytta ljudet');await refresh();}
+  finally{busy=false;render();}
+}
+async function sortTracks(){
+  if(tracks.length<2){showToast('Det finns inte tillräckligt många ljud att sortera');return;}
+  const sorted=tracks.slice().sort((a,b)=>a.name.localeCompare(b.name,'sv',{numeric:true,sensitivity:'base'}));
+  await saveOrder(sorted); tracks=sorted.map((t,i)=>({...t,order:i})); render(); showToast('Listan är sorterad A–Ö');
+}
+async function addList(){
+  const name=prompt('Vad ska den nya ljudlistan heta?','Ny ljudlista');
+  if(name===null)return;
+  if(!name.trim()){showToast('Skriv ett namn på listan');return;}
+  const list={id:makeId(),name:name.trim(),created:Date.now()};
+  await putOne('lists',list); activeListId=list.id;selectedTrackId=null;
+  await refresh();showToast('Ny ljudlista skapad');
+}
+async function renameList(){
+  const list=lists.find(x=>x.id===activeListId); if(!list)return;
+  const name=prompt('Nytt namn på ljudlistan:',list.name);
+  if(name===null)return;
+  if(!name.trim()){showToast('Skriv ett namn på listan');return;}
+  await putOne('lists',{...list,name:name.trim()}); await refresh();showToast('Listnamnet är sparat');
+}
+async function deleteList(){
+  if(lists.length<=1)return;
+  const list=lists.find(x=>x.id===activeListId); if(!list)return;
+  if(!confirm('Ta bort listan "'+list.name+'" och alla ljud i den?'))return;
+  if(tracks.some(t=>t.id===audio.dataset.trackId)){audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';}
+  const tx=db.transaction(['lists','tracks'],'readwrite');
+  tx.objectStore('lists').delete(activeListId);
+  tracks.forEach(t=>tx.objectStore('tracks').delete(t.id));
+  await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
+  activeListId=null;selectedTrackId=null;await refresh();showToast('Listan är borttagen');
+}
+async function clearList(){
+  if(!tracks.length)return;
+  if(!confirm('Ta bort alla ljud i den här listan?'))return;
+  const tx=db.transaction('tracks','readwrite'), store=tx.objectStore('tracks');
+  tracks.forEach(t=>store.delete(t.id));
+  await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
+  audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';
+  selectedTrackId=null;await refresh();setStatus('Listan är tömd');showToast('Alla ljud är borttagna');
+}
+function releaseUrl(){
+  if(currentUrl){URL.revokeObjectURL(currentUrl);currentUrl=null;}
+}
+async function playSelected(){
+  const track=tracks.find(t=>t.id===selectedTrackId); if(!track)return;
+  try{
+    if(audio.dataset.trackId!==track.id){
+      audio.pause();releaseUrl();currentUrl=URL.createObjectURL(track.blob);
+      audio.src=currentUrl;audio.dataset.trackId=track.id;audio.currentTime=0;
+    }
+    await audio.play();setStatus('Spelar: '+track.name);
+  }catch(e){console.error(e);setStatus('Kunde inte spela ljudet. Tryck GO igen.');}
+}
+function pauseAudio(){
+  if(!audio.src)return;
+  if(audio.paused){audio.play().then(()=>setStatus('Spelar')).catch(()=>setStatus('Tryck GO för att starta'));}
+  else{audio.pause();setStatus('Pausad');}
+}
+function stopAudio(){
+  if(!audio.src)return;
+  audio.pause();audio.currentTime=0;setStatus('Stoppad – tillbaka till början');
+}
+function backAudio(){
+  if(!audio.src){playSelected();return;}
+  audio.currentTime=0;setStatus('Tillbaka till början');
+}
+audio.addEventListener('ended',()=>setStatus('Klart'));
+$('fileInput').addEventListener('change',e=>addFiles(e.target.files).catch(err=>{console.error(err);showToast('Kunde inte lägga till filerna');}));
+$('listSelect').addEventListener('change',async e=>{
+  audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';releaseUrl();
+  activeListId=e.target.value;selectedTrackId=null;await refresh();setStatus('Redo');
+});
+$('addList').addEventListener('click',()=>addList().catch(console.error));
+$('renameList').addEventListener('click',()=>renameList().catch(console.error));
+$('deleteList').addEventListener('click',()=>deleteList().catch(console.error));
+$('sortBtn').addEventListener('click',()=>sortTracks().catch(console.error));
+$('clearBtn').addEventListener('click',()=>clearList().catch(console.error));
+$('goBtn').addEventListener('click',playSelected);
+$('pauseBtn').addEventListener('click',pauseAudio);
+$('stopBtn').addEventListener('click',stopAudio);
+$('backBtn').addEventListener('click',backAudio);
+$('helpBtn').addEventListener('click',()=>alert('Lägg till ljudfiler och välj ett ljud i listan. GO startar valt ljud. PAUS pausar eller fortsätter. STOPP stoppar och går till början. BACKA går direkt till början. Använd pilarna för att flytta ljud och A–Ö för att sortera. Listor och ljud sparas på den här enheten.'));
+async function init(){
+  try{
+    db=await openDB();await refresh();setStatus('Redo');
+  }catch(e){
+    console.error(e);setStatus('Kunde inte öppna lagringen. Kontrollera att Safari tillåter webbplatsdata.');
+    showToast('Lagringen kunde inte startas');
+  }
+}
+window.addEventListener('pagehide',()=>{audio.pause();releaseUrl();});
+init();
+if ('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+})();
+</script>
+</body>
+</html>
