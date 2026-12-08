@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Teaterljud">
+<link rel="manifest" href="manifest.json">
+<title>Teaterljud</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d31;--panel2:#202b43;--text:#f7f8fb;--muted:#aab5c8;--accent:#f4b942;--green:#32c48d;--red:#ed6a70}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#111a2e,#090d18 65%);color:var(--text);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh;padding:env(safe-area-inset-top) 14px calc(20px + env(safe-area-inset-bottom))}
+main{max-width:720px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;padding:18px 2px 12px}.brand{font-size:25px;font-weight:800;letter-spacing:-.7px}.sub{color:var(--muted);font-size:13px;margin-top:3px}
+.panel{background:rgba(21,29,49,.95);border:1px solid #293650;border-radius:18px;padding:15px;margin:12px 0;box-shadow:0 10px 28px #0003}
+label{display:block;color:var(--muted);font-size:13px;margin-bottom:7px}
+input[type=text],select{width:100%;background:#0d1527;color:var(--text);border:1px solid #34415b;border-radius:11px;padding:12px;font-size:16px}
+.row{display:flex;gap:9px;align-items:center}.row>*{flex:1}
+button{border:0;border-radius:12px;padding:13px 14px;font-weight:750;font-size:15px;color:#101827;background:#dce4f2;cursor:pointer}
+button:active{transform:scale(.98)}button.secondary{background:#293650;color:#f4f6fb;border:1px solid #3a4967}button.accent{background:var(--accent);color:#17130a}button.danger{background:#552a36;color:#ffe7e8;border:1px solid #81414e}button:disabled{opacity:.35;cursor:not-allowed}
+.big{width:100%;font-size:25px;padding:21px 14px;border-radius:17px;letter-spacing:.5px}
+.controls{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:9px;margin-top:10px}
+.status{color:var(--muted);font-size:13px;text-align:center;margin:10px 0 0;min-height:18px}
+.now{font-size:19px;font-weight:750;text-align:center;min-height:26px;margin:4px 0 2px}
+.progress{height:5px;background:#303c55;border-radius:10px;overflow:hidden;margin-top:12px}.bar{height:100%;width:0;background:var(--accent);transition:width .15s linear}
+.tracklist{list-style:none;padding:0;margin:8px 0 0}.track{display:flex;gap:9px;align-items:center;padding:10px 8px;border-top:1px solid #2a3650}.track.active{background:#26334e;border-radius:10px}.num{color:var(--muted);width:24px;text-align:center;font-variant-numeric:tabular-nums}.trackname{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}.track small{display:block;color:var(--muted);font-weight:400;margin-top:2px}.track button{padding:8px 10px;font-size:12px;flex:0 0 auto}
+.hint{color:var(--muted);font-size:13px;line-height:1.45}.filebtn{display:block;text-align:center;background:#293650;color:#fff;padding:13px;border-radius:12px;font-weight:700;cursor:pointer;border:1px solid #3a4967}input[type=file]{display:none}
+footer{text-align:center;color:#71809a;font-size:12px;padding:14px}
+@media(min-width:600px){body{padding-left:22px;padding-right:22px}.panel{padding:19px}}
+</style>
+</head>
+<body>
+<main>
+ <div class="top"><div><div class="brand">🎭 Teaterljud</div><div class="sub">Enkel ljudstart för föreställningar</div></div><button class="secondary" id="helpBtn">Hjälp</button></div>
+
+ <section class="panel">
+  <label for="showName">Föreställning</label>
+  <div class="row"><input id="showName" type="text" value="Min föreställning" maxlength="60"><button class="secondary" id="renameBtn">Spara namn</button></div>
+ </section>
+
+ <section class="panel">
+  <div class="now" id="nowPlaying">Inget ljud valt</div>
+  <div class="status" id="status">Lägg till ljudfiler för att börja</div>
+  <div class="progress"><div class="bar" id="progressBar"></div></div>
+  <button class="big accent" id="goBtn" style="margin-top:15px">▶ STARTA NÄSTA</button>
+  <div class="controls">
+   <button class="secondary" id="prevBtn">← Föregående</button>
+   <button class="secondary" id="pauseBtn">Ⅱ Paus</button>
+   <button class="danger" id="stopBtn">■ Stopp</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+   <button class="secondary" id="backBtn">↶ Till början</button>
+   <button class="secondary" id="nextBtn">Nästa utan ljud →</button>
+  </div>
+ </section>
+
+ <section class="panel">
+  <div class="row" style="align-items:center"><div><strong>Ljudlista</strong><div class="hint" id="countLabel">0 ljud</div></div><button class="secondary" id="clearBtn">Rensa lista</button></div>
+  <label class="filebtn" for="fileInput" style="margin-top:13px">＋ Lägg till ljudfiler</label>
+  <input id="fileInput" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.aiff,.aif,.ogg" multiple>
+  <div class="hint" style="margin-top:9px">Tips: välj flera filer samtidigt. Ljuden sparas i den här webbläsaren på telefonen.</div>
+  <ol class="tracklist" id="trackList"></ol>
+ </section>
+ <footer>Teaterljud • sparar lokalt på den här enheten</footer>
+</main>
+<audio id="audio" preload="metadata"></audio>
+<script>
+const DB_NAME='TeaterljudDB', STORE='tracks';
+let db, tracks=[], current=-1, objectUrl=null, isPaused=false, activeShow='Min föreställning', reorderBusy=false;
+const $=id=>document.getElementById(id);
+const audio=$('audio');
+function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'id',autoIncrement:true});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+function tx(mode='readonly'){return db.transaction(STORE,mode).objectStore(STORE);}
+function saveTrack(file){return new Promise((resolve,reject)=>{const req=tx('readwrite').add({name:file.name.replace(/\.[^.]+$/,''),filename:file.name,blob:file,added:Date.now()});req.onsuccess=()=>resolve();req.onerror=()=>reject(req.error);});}
+function loadTracks(){return new Promise((resolve,reject)=>{const req=tx().getAll();req.onsuccess=()=>resolve(req.result.sort((a,b)=>(a.order??a.id)-(b.order??b.id)));req.onerror=()=>reject(req.error);});}
+function deleteTrack(id){return new Promise((resolve,reject)=>{const req=tx('readwrite').delete(id);req.onsuccess=resolve;req.onerror=()=>reject(req.error);});}
+function setStatus(s){$('status').textContent=s;}
+function fmt(t){if(!Number.isFinite(t))return'—:—';let m=Math.floor(t/60),s=Math.floor(t%60);return `${m}:${String(s).padStart(2,'0')}`;}
+function render(){
+ $('countLabel').textContent=`${tracks.length} ljud`;
+ $('trackList').innerHTML='';
+ tracks.forEach((t,i)=>{const li=document.createElement('li');li.className='track'+(i===current?' active':'');
+ const n=document.createElement('span');n.className='num';n.textContent=String(i+1);
+ const name=document.createElement('div');name.className='trackname';name.textContent=t.name;const small=document.createElement('small');small.textContent=t.filename;name.appendChild(small);
+ const play=document.createElement('button');play.className='secondary';play.textContent='Spela';play.onclick=()=>playTrack(i);
+ const up=document.createElement('button');up.className='secondary';up.textContent='↑';up.disabled=i===0||reorderBusy;up.onclick=()=>move(t.id,-1);
+ const down=document.createElement('button');down.className='secondary';down.textContent='↓';down.disabled=i===tracks.length-1||reorderBusy;down.onclick=()=>move(t.id,1);
+ const del=document.createElement('button');del.className='danger';del.textContent='×';del.setAttribute('aria-label','Ta bort');del.onclick=()=>remove(i);
+ li.append(n,name,play,up,down,del);$('trackList').appendChild(li);
+ });
+ $('goBtn').disabled=!tracks.length;$('prevBtn').disabled=!tracks.length||current<=0;$('pauseBtn').disabled=current<0;$('stopBtn').disabled=current<0;$('backBtn').disabled=current<0;$('nextBtn').disabled=!tracks.length;
+}
+async function refresh(){tracks=await loadTracks();if(current>=tracks.length)current=tracks.length-1;render();}
+function releaseUrl(){if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null;}}
+async function playTrack(i){if(i<0||i>=tracks.length)return;audio.pause();releaseUrl();current=i;objectUrl=URL.createObjectURL(tracks[i].blob);audio.src=objectUrl;isPaused=false;$('pauseBtn').textContent='Ⅱ Paus';$('nowPlaying').textContent=tracks[i].name;setStatus(`Spelar ljud ${i+1} av ${tracks.length}`);render();try{await audio.play();}catch(e){setStatus('Tryck på Spela för att starta ljudet.');}}
+function playNext(){if(!tracks.length)return;const next=current+1;if(next>=tracks.length){setStatus('Listan är slut. Välj ett ljud eller börja om.');return;}playTrack(next);}
+function stop(){audio.pause();audio.currentTime=0;isPaused=false;$('pauseBtn').textContent='Ⅱ Paus';setStatus(current>=0?'Stoppad: '+tracks[current].name:'Stoppad');$('progressBar').style.width='0%';}
+function move(trackId,delta){if(reorderBusy)return;const i=tracks.findIndex(x=>x.id===trackId),j=i+delta;if(i<0||j<0||j>=tracks.length)return;reorderBusy=true;const a=tracks[i],b=tracks[j];tracks[i]=b;tracks[j]=a;if(current===i)current=j;else if(current===j)current=i;render();const t=db.transaction(STORE,'readwrite'),s=t.objectStore(STORE);tracks.forEach((x,k)=>{x.order=k;s.put(x)});t.oncomplete=()=>{reorderBusy=false;render();};t.onerror=()=>{reorderBusy=false;refresh();setStatus('Kunde inte spara den nya ordningen. Försök igen.');};}
+async function remove(i){if(!confirm(`Ta bort "${tracks[i].name}"?`))return;if(current===i){stop();current=-1;releaseUrl();$('nowPlaying').textContent='Inget ljud valt';}await deleteTrack(tracks[i].id);await refresh();}
+$('fileInput').addEventListener('change',async e=>{const files=[...e.target.files];for(const f of files){if(f.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|aiff|aif|ogg)$/i.test(f.name))await saveTrack(f);}await refresh();setStatus(`${files.length} fil(er) tillagda`);e.target.value='';});
+$('goBtn').onclick=playNext;
+$('nextBtn').onclick=()=>{if(current<tracks.length-1){current++;$('nowPlaying').textContent=tracks[current].name;setStatus(`Nästa ljud: ${tracks[current].name}`);render();}else{current=-1;$('nowPlaying').textContent='Inget ljud valt';setStatus('Tillbaka till början av listan');render();}};
+$('prevBtn').onclick=()=>playTrack(current-1);
+$('pauseBtn').onclick=()=>{if(audio.paused){audio.play();isPaused=false;$('pauseBtn').textContent='Ⅱ Paus';setStatus('Spelar: '+(tracks[current]?.name||''));}else{audio.pause();isPaused=true;$('pauseBtn').textContent='▶ Fortsätt';setStatus('Pausad');}};
+$('stopBtn').onclick=stop;
+$('backBtn').onclick=()=>{
+ if(current<0)return;
+ audio.pause();
+ audio.currentTime=0;
+ isPaused=true;
+ $('pauseBtn').textContent='▶ Fortsätt';
+ $('progressBar').style.width='0%';
+ setStatus('Tillbaka på 0:00. Tryck GO när du vill starta.');
+};
+$('clearBtn').onclick=async()=>{if(!tracks.length)return;if(!confirm('Ta bort alla ljud från den här listan?'))return;stop();current=-1;releaseUrl();const t=db.transaction(STORE,'readwrite');t.objectStore(STORE).clear();t.oncomplete=()=>{refresh();$('nowPlaying').textContent='Inget ljud valt';setStatus('Listan är rensad');};};
+$('renameBtn').onclick=()=>{activeShow=$('showName').value.trim()||'Min föreställning';localStorage.setItem('teaterljud-show',activeShow);setStatus('Föreställningens namn sparat');};
+$('helpBtn').onclick=()=>alert('Så använder du Teaterljud:\n\n1. Lägg till ljudfiler.\n2. Ändra ordningen med pilarna.\n3. Tryck STARTA NÄSTA när du vill spela nästa ljud.\n4. Ljudet spelas klart och nästa startar inte automatiskt.\n5. Backa hoppar till början av aktuellt ljud utan att starta det. Tryck GO för att spela.\nPaus och Stopp styr ljudet som spelas.\n\nFilerna sparas lokalt i webbläsaren på den här telefonen. Rensa inte webbplatsdata om du vill behålla dem.');
+audio.addEventListener('ended',()=>{setStatus('Klart. Tryck STARTA NÄSTA när du vill spela vidare.');$('progressBar').style.width='100%';});
+audio.addEventListener('timeupdate',()=>{if(audio.duration)$('progressBar').style.width=(audio.currentTime/audio.duration*100)+'%';});
+audio.addEventListener('error',()=>setStatus('Kunde inte spela filen. Prova MP3 eller WAV.'));
+(async()=>{try{db=await openDB();activeShow=localStorage.getItem('teaterljud-show')||activeShow;$('showName').value=activeShow;await refresh();if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});}catch(e){setStatus('Kunde inte öppna lokal lagring i den här webbläsaren.');}})();
+</script>
+</body></html>
