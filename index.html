@@ -137,9 +137,10 @@ select{
 <div id="toast" role="status" aria-live="polite"></div>
 <audio id="audio" preload="metadata"></audio>
 <script>
+
 (() => {
 'use strict';
-const DB_NAME='TeaterljudDB_v1';
+const DB_NAME='TeaterljudDB_v2';
 const DB_VERSION=1;
 const $=id=>document.getElementById(id);
 const audio=$('audio');
@@ -152,63 +153,64 @@ function showToast(message){
 }
 function setStatus(message){$('status').textContent=message;}
 function makeId(){return (crypto.randomUUID ? crypto.randomUUID() : Date.now()+'-'+Math.random().toString(16).slice(2));}
+
 function openDB(){
   return new Promise((resolve,reject)=>{
     const req=indexedDB.open(DB_NAME,DB_VERSION);
     req.onupgradeneeded=()=>{
       const d=req.result;
       if(!d.objectStoreNames.contains('lists')) d.createObjectStore('lists',{keyPath:'id'});
-      if(!d.objectStoreNames.contains('tracks')) {
-        const s=d.createObjectStore('tracks',{keyPath:'id'});
+      if(!d.objectStoreNames.contains('trackMeta')) {
+        const s=d.createObjectStore('trackMeta',{keyPath:'id'});
         s.createIndex('listId','listId',{unique:false});
       }
+      if(!d.objectStoreNames.contains('audioFiles')) d.createObjectStore('audioFiles',{keyPath:'id'});
     };
     req.onsuccess=()=>resolve(req.result);
     req.onerror=()=>reject(req.error);
   });
 }
-function request(req){
+function getAll(storeName){
   return new Promise((resolve,reject)=>{
+    const tx=db.transaction(storeName,'readonly');
+    const req=tx.objectStore(storeName).getAll();
     req.onsuccess=()=>resolve(req.result);
-    req.onerror=()=>reject(req.error);
+    req.onerror=()=>reject(req.error||new Error('Kunde inte läsa lagringen'));
+    tx.onabort=()=>reject(tx.error||new Error('Läsningen avbröts'));
   });
 }
-function getAll(store){
+function getOne(storeName,id){
   return new Promise((resolve,reject)=>{
-    const tx=db.transaction(store,'readonly'), req=tx.objectStore(store).getAll();
+    const tx=db.transaction(storeName,'readonly');
+    const req=tx.objectStore(storeName).get(id);
     req.onsuccess=()=>resolve(req.result);
-    req.onerror=()=>reject(req.error);
+    req.onerror=()=>reject(req.error||new Error('Kunde inte läsa ljudfilen'));
+    tx.onabort=()=>reject(tx.error||new Error('Läsningen avbröts'));
   });
 }
-async function putOne(store,value){
+function putOne(storeName,value){
   return new Promise((resolve,reject)=>{
-    const tx=db.transaction(store,'readwrite');
-    tx.objectStore(store).put(value);
+    const tx=db.transaction(storeName,'readwrite');
+    tx.objectStore(storeName).put(value);
     tx.oncomplete=()=>resolve();
-    tx.onerror=()=>reject(tx.error);
-    tx.onabort=()=>reject(tx.error||new Error('Avbruten lagring'));
+    tx.onerror=()=>reject(tx.error||new Error('Kunde inte spara'));
+    tx.onabort=()=>reject(tx.error||new Error('Lagringen avbröts'));
   });
 }
-async function deleteOne(store,id){
+function saveMetadata(items){
   return new Promise((resolve,reject)=>{
-    const tx=db.transaction(store,'readwrite');
-    tx.objectStore(store).delete(id);
+    const tx=db.transaction('trackMeta','readwrite');
+    const store=tx.objectStore('trackMeta');
+    items.forEach((track,index)=>store.put({...track,order:index}));
     tx.oncomplete=()=>resolve();
-    tx.onerror=()=>reject(tx.error);
-    tx.onabort=()=>reject(tx.error||new Error('Avbruten lagring'));
+    tx.onerror=()=>reject(tx.error||new Error('Kunde inte spara ordningen'));
+    tx.onabort=()=>reject(tx.error||new Error('Lagringen av ordningen avbröts'));
   });
 }
-async function saveOrder(items){
-  return new Promise((resolve,reject)=>{
-    const tx=db.transaction('tracks','readwrite');
-    const store=tx.objectStore('tracks');
-    items.forEach((t,i)=>store.put({...t,order:i}));
-    tx.oncomplete=()=>resolve();
-    tx.onerror=()=>reject(tx.error);
-    tx.onabort=()=>reject(tx.error||new Error('Kunde inte spara ordningen'));
-  });
+function sortByOrder(a,b){
+  return (a.order??0)-(b.order??0) ||
+    String(a.name||'').localeCompare(String(b.name||''),'sv',{numeric:true,sensitivity:'base'});
 }
-function sortByOrder(a,b){return (a.order??0)-(b.order??0)||String(a.name).localeCompare(String(b.name),'sv',{numeric:true,sensitivity:'base'});}
 async function refresh(){
   lists=await getAll('lists');
   lists.sort((a,b)=>a.created-b.created);
@@ -217,7 +219,7 @@ async function refresh(){
     await putOne('lists',first); lists=[first];
   }
   if(!lists.some(x=>x.id===activeListId)) activeListId=lists[0].id;
-  tracks=(await getAll('tracks')).filter(t=>t.listId===activeListId).sort(sortByOrder);
+  tracks=(await getAll('trackMeta')).filter(t=>t.listId===activeListId).sort(sortByOrder);
   if(!tracks.some(t=>t.id===selectedTrackId)) selectedTrackId=tracks[0]?.id||null;
   render();
 }
@@ -225,8 +227,8 @@ function render(){
   const select=$('listSelect');
   select.innerHTML='';
   lists.forEach(list=>{
-    const option=document.createElement('option'); option.value=list.id; option.textContent=list.name;
-    select.appendChild(option);
+    const option=document.createElement('option');
+    option.value=list.id; option.textContent=list.name; select.appendChild(option);
   });
   select.value=activeListId||'';
   $('trackCount').textContent=tracks.length+' ljud';
@@ -245,175 +247,182 @@ function render(){
       titleWrap.append(name,meta); main.append(num,titleWrap);
       main.addEventListener('click',()=>selectTrack(track.id));
       const actions=document.createElement('div'); actions.className='track-actions';
-      const up=actionButton('↑','Flytta upp',index===0,()=>moveTrack(index,-1));
-      const down=actionButton('↓','Flytta ner',index===tracks.length-1,()=>moveTrack(index,1));
-      const rename=actionButton('✎','Byt namn',false,()=>renameTrack(track));
-      const remove=actionButton('×','Ta bort ljud',false,()=>removeTrack(track));
-      actions.append(up,down,rename,remove); item.append(main,actions); container.appendChild(item);
+      actions.append(
+        actionButton('↑','Flytta upp',index===0,()=>moveTrack(index,-1)),
+        actionButton('↓','Flytta ner',index===tracks.length-1,()=>moveTrack(index,1)),
+        actionButton('✎','Byt namn',false,()=>renameTrack(track)),
+        actionButton('×','Ta bort ljud',false,()=>removeTrack(track))
+      );
+      item.append(main,actions); container.appendChild(item);
     });
   }
   const selected=tracks.find(t=>t.id===selectedTrackId);
   $('nowPlaying').textContent=selected?selected.name:'Inget ljud valt';
   $('backBtn').disabled=!selected;
-  $('nextBtn').disabled=!selected||tracks.findIndex(t=>t.id===selectedTrackId)>=tracks.length-1;
   $('stopBtn').disabled=!selected;
   $('pauseBtn').disabled=!selected;
   $('goBtn').disabled=!selected||busy;
-  $('nextBtn').disabled=!selected||tracks.findIndex(t=>t.id===selectedTrackId)>=tracks.length-1||busy;
+  const selectedIndex=tracks.findIndex(t=>t.id===selectedTrackId);
+  $('nextBtn').disabled=!selected||selectedIndex<0||selectedIndex>=tracks.length-1||busy;
   $('sortBtn').disabled=busy;
   $('clearBtn').disabled=busy;
   $('renameList').disabled=lists.length===0;
   $('deleteList').disabled=lists.length<=1;
 }
 function actionButton(label,title,disabled,handler){
-  const b=document.createElement('button'); b.type='button'; b.className='icon'; b.textContent=label;
-  b.title=title; b.setAttribute('aria-label',title); b.disabled=disabled||busy;
-  b.addEventListener('click',handler); return b;
+  const b=document.createElement('button'); b.type='button'; b.className='icon';
+  b.textContent=label; b.title=title; b.setAttribute('aria-label',title);
+  b.disabled=disabled||busy; b.addEventListener('click',handler); return b;
+}
+function releaseUrl(){
+  if(currentUrl){URL.revokeObjectURL(currentUrl);currentUrl=null;}
 }
 function selectTrack(id){
-  selectedTrackId=id; const t=tracks.find(x=>x.id===id);
-  if(t && audio.src && audio.dataset.trackId!==id){audio.pause();audio.currentTime=0;setStatus('Valt: '+t.name);}
+  selectedTrackId=id;
+  const t=tracks.find(x=>x.id===id);
+  if(t && audio.dataset.trackId!==id){
+    audio.pause(); audio.removeAttribute('src'); audio.load(); audio.dataset.trackId='';
+    releaseUrl(); setStatus('Valt: '+t.name+' – tryck GO');
+  }
   render();
 }
 async function addFiles(fileList){
-  const files=Array.from(fileList||[]).filter(f=>f.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|aiff|aif|ogg)$/i.test(f.name));
+  const files=Array.from(fileList||[]).filter(f=>
+    f.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|aiff|aif|ogg)$/i.test(f.name)
+  );
   if(!files.length)return;
-  let order=tracks.length;
   for(const file of files){
-    const name=file.name.replace(/\.[^.]+$/,'')||file.name;
-    await putOne('tracks',{id:makeId(),listId:activeListId,name,fileName:file.name,blob:file,order:order++,created:Date.now()});
+    const id=makeId();
+    const meta={id,listId:activeListId,name:file.name.replace(/\.[^.]+$/,'')||file.name,
+      fileName:file.name,order:tracks.length,created:Date.now(),type:file.type||''};
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(['trackMeta','audioFiles'],'readwrite');
+      tx.objectStore('trackMeta').put(meta);
+      tx.objectStore('audioFiles').put({id,blob:file});
+      tx.oncomplete=resolve;
+      tx.onerror=()=>reject(tx.error||new Error('Kunde inte spara ljudfilen'));
+      tx.onabort=()=>reject(tx.error||new Error('Lagringen av ljudfilen avbröts'));
+    });
+    tracks.push(meta);
   }
   $('fileInput').value='';
-  await refresh(); showToast(files.length===1?'Ljudet har lagts till':files.length+' ljud har lagts till');
+  await refresh();
+  showToast(files.length===1?'Ljudet har lagts till':files.length+' ljud har lagts till');
 }
 async function renameTrack(track){
   const value=prompt('Nytt namn på ljudet:',track.name);
   if(value===null)return;
-  const name=value.trim(); if(!name){showToast('Namnet kan inte vara tomt');return;}
-  await putOne('tracks',{...track,name});
-  await refresh(); showToast('Namnet är sparat');
+  const name=value.trim();
+  if(!name){showToast('Namnet kan inte vara tomt');return;}
+  try{
+    await putOne('trackMeta',{...track,name});
+    await refresh(); showToast('Namnet är sparat');
+  }catch(error){console.error('Namnbyte misslyckades',error);showToast('Kunde inte spara namnet');}
 }
 async function removeTrack(track){
   if(!confirm('Ta bort "'+track.name+'" från listan?'))return;
-  if(audio.dataset.trackId===track.id){audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';}
-  await deleteOne('tracks',track.id);
-  if(selectedTrackId===track.id)selectedTrackId=null;
-  await refresh(); showToast('Ljudet är borttaget');
-}
-async function persistReorderedTracks(reordered){
-  return new Promise((resolve,reject)=>{
-    const tx=db.transaction('tracks','readwrite');
-    const store=tx.objectStore('tracks');
-    reordered.forEach((track,index)=>{
-      store.put({...track,order:index});
+  try{
+    if(audio.dataset.trackId===track.id){audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';releaseUrl();}
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(['trackMeta','audioFiles'],'readwrite');
+      tx.objectStore('trackMeta').delete(track.id);
+      tx.objectStore('audioFiles').delete(track.id);
+      tx.oncomplete=resolve; tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);
     });
-    tx.oncomplete=resolve;
-    tx.onerror=()=>reject(tx.error||new Error('Lagringen misslyckades'));
-    tx.onabort=()=>reject(tx.error||new Error('Lagringen avbröts'));
-  });
+    if(selectedTrackId===track.id)selectedTrackId=null;
+    await refresh(); showToast('Ljudet är borttaget');
+  }catch(error){console.error(error);showToast('Kunde inte ta bort ljudet');}
 }
 async function moveTrack(index,delta){
   if(busy)return;
   const target=index+delta;
   if(index<0||target<0||target>=tracks.length)return;
-  busy=true;
+  busy=true; render();
   try{
     const reordered=tracks.slice();
     const [moving]=reordered.splice(index,1);
     reordered.splice(target,0,moving);
-    await persistReorderedTracks(reordered);
+    await saveMetadata(reordered);
     tracks=reordered.map((track,i)=>({...track,order:i}));
-    render();
-    showToast('Ordningen är sparad');
+    render(); showToast('Ordningen är sparad');
   }catch(error){
-    console.error('Flytta ljud:',error);
+    console.error('Flyttning misslyckades',error);
     showToast('Kunde inte spara flytten');
     await refresh();
-  }finally{
-    busy=false;
-    render();
-  }
+  }finally{busy=false;render();}
 }
 async function sortTracks(){
   if(busy)return;
   if(tracks.length<2){showToast('Det finns inte tillräckligt många ljud att sortera');return;}
-  busy=true;
+  busy=true;render();
   try{
     const sorted=tracks.slice().sort((a,b)=>
       String(a.name||'').localeCompare(String(b.name||''),'sv',{numeric:true,sensitivity:'base'})
     );
-    await persistReorderedTracks(sorted);
+    await saveMetadata(sorted);
     tracks=sorted.map((track,i)=>({...track,order:i}));
-    render();
-    showToast('Listan är sorterad A–Ö');
+    render();showToast('Listan är sorterad A–Ö');
   }catch(error){
-    console.error('Sortera ljud:',error);
+    console.error('Sortering misslyckades',error);
     showToast('Kunde inte spara sorteringen');
     await refresh();
-  }finally{
-    busy=false;
-    render();
-  }
+  }finally{busy=false;render();}
 }
 async function addList(){
   const name=prompt('Vad ska den nya ljudlistan heta?','Ny ljudlista');
   if(name===null)return;
   if(!name.trim()){showToast('Skriv ett namn på listan');return;}
   const list={id:makeId(),name:name.trim(),created:Date.now()};
-  await putOne('lists',list); activeListId=list.id;selectedTrackId=null;
+  await putOne('lists',list);activeListId=list.id;selectedTrackId=null;
   await refresh();showToast('Ny ljudlista skapad');
 }
 async function renameList(){
-  const list=lists.find(x=>x.id===activeListId); if(!list)return;
+  const list=lists.find(x=>x.id===activeListId);if(!list)return;
   const name=prompt('Nytt namn på ljudlistan:',list.name);
   if(name===null)return;
   if(!name.trim()){showToast('Skriv ett namn på listan');return;}
-  await putOne('lists',{...list,name:name.trim()}); await refresh();showToast('Listnamnet är sparat');
+  await putOne('lists',{...list,name:name.trim()});
+  await refresh();showToast('Listnamnet är sparat');
 }
 async function deleteList(){
   if(lists.length<=1)return;
-  const list=lists.find(x=>x.id===activeListId); if(!list)return;
+  const list=lists.find(x=>x.id===activeListId);if(!list)return;
   if(!confirm('Ta bort listan "'+list.name+'" och alla ljud i den?'))return;
-  if(tracks.some(t=>t.id===audio.dataset.trackId)){audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';}
-  const tx=db.transaction(['lists','tracks'],'readwrite');
-  tx.objectStore('lists').delete(activeListId);
-  tracks.forEach(t=>tx.objectStore('tracks').delete(t.id));
-  await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
+  const ids=tracks.map(t=>t.id);
+  if(ids.includes(audio.dataset.trackId)){
+    audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';releaseUrl();
+  }
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction(['lists','trackMeta','audioFiles'],'readwrite');
+    tx.objectStore('lists').delete(activeListId);
+    ids.forEach(id=>{tx.objectStore('trackMeta').delete(id);tx.objectStore('audioFiles').delete(id);});
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+  });
   activeListId=null;selectedTrackId=null;await refresh();showToast('Listan är borttagen');
 }
 async function clearList(){
   if(!tracks.length)return;
   if(!confirm('Ta bort alla ljud i den här listan?'))return;
-  const tx=db.transaction('tracks','readwrite'), store=tx.objectStore('tracks');
-  tracks.forEach(t=>store.delete(t.id));
-  await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
-  audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';
+  const ids=tracks.map(t=>t.id);
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction(['trackMeta','audioFiles'],'readwrite');
+    ids.forEach(id=>{tx.objectStore('trackMeta').delete(id);tx.objectStore('audioFiles').delete(id);});
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+  });
+  audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';releaseUrl();
   selectedTrackId=null;await refresh();setStatus('Listan är tömd');showToast('Alla ljud är borttagna');
 }
-function releaseUrl(){
-  if(currentUrl){URL.revokeObjectURL(currentUrl);currentUrl=null;}
-}
 async function playSelected(){
-  const track=tracks.find(t=>t.id===selectedTrackId); if(!track)return;
+  const track=tracks.find(t=>t.id===selectedTrackId);if(!track)return;
   try{
     if(audio.dataset.trackId!==track.id){
-      audio.pause();releaseUrl();currentUrl=URL.createObjectURL(track.blob);
+      const stored=await getOne('audioFiles',track.id);
+      if(!stored||!stored.blob)throw new Error('Ljudfilen saknas i lagringen');
+      audio.pause();releaseUrl();currentUrl=URL.createObjectURL(stored.blob);
       audio.src=currentUrl;audio.dataset.trackId=track.id;audio.currentTime=0;
     }
     await audio.play();setStatus('Spelar: '+track.name);
-  }catch(e){console.error(e);setStatus('Kunde inte spela ljudet. Tryck GO igen.');}
-}
-function nextTrack(){
-  const index=tracks.findIndex(t=>t.id===selectedTrackId);
-  if(index<0||index>=tracks.length-1)return;
-  audio.pause();
-  audio.removeAttribute('src');
-  audio.load();
-  audio.dataset.trackId='';
-  releaseUrl();
-  selectedTrackId=tracks[index+1].id;
-  render();
-  setStatus('Nästa ljud valt – tryck GO när du är redo');
+  }catch(error){console.error('Uppspelning misslyckades',error);setStatus('Kunde inte spela ljudet. Kontrollera att filen finns kvar.');}
 }
 function pauseAudio(){
   if(!audio.src)return;
@@ -428,37 +437,39 @@ function backAudio(){
   if(!audio.src){playSelected();return;}
   audio.currentTime=0;setStatus('Tillbaka till början');
 }
-
+function nextTrack(){
+  const index=tracks.findIndex(t=>t.id===selectedTrackId);
+  if(index<0||index>=tracks.length-1)return;
+  audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';releaseUrl();
+  selectedTrackId=tracks[index+1].id;render();
+  setStatus('Nästa ljud valt – tryck GO när du är redo');
+}
 audio.addEventListener('ended',()=>setStatus('Klart'));
-$('fileInput').addEventListener('change',e=>addFiles(e.target.files).catch(err=>{console.error(err);showToast('Kunde inte lägga till filerna');}));
+$('fileInput').addEventListener('change',e=>addFiles(e.target.files).catch(error=>{console.error(error);showToast('Kunde inte lägga till filerna');}));
 $('listSelect').addEventListener('change',async e=>{
   audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';releaseUrl();
   activeListId=e.target.value;selectedTrackId=null;await refresh();setStatus('Redo');
 });
-$('addList').addEventListener('click',()=>addList().catch(console.error));
-$('renameList').addEventListener('click',()=>renameList().catch(console.error));
-$('deleteList').addEventListener('click',()=>deleteList().catch(console.error));
-$('sortBtn').addEventListener('click',()=>sortTracks().catch(console.error));
-$('clearBtn').addEventListener('click',()=>clearList().catch(console.error));
+$('addList').addEventListener('click',()=>addList().catch(error=>{console.error(error);showToast('Kunde inte skapa listan');}));
+$('renameList').addEventListener('click',()=>renameList().catch(error=>{console.error(error);showToast('Kunde inte byta listnamn');}));
+$('deleteList').addEventListener('click',()=>deleteList().catch(error=>{console.error(error);showToast('Kunde inte ta bort listan');}));
+$('sortBtn').addEventListener('click',()=>sortTracks());
+$('clearBtn').addEventListener('click',()=>clearList().catch(error=>{console.error(error);showToast('Kunde inte tömma listan');}));
 $('goBtn').addEventListener('click',playSelected);
 $('nextBtn').addEventListener('click',nextTrack);
 $('pauseBtn').addEventListener('click',pauseAudio);
 $('stopBtn').addEventListener('click',stopAudio);
 $('backBtn').addEventListener('click',backAudio);
-
-$('helpBtn').addEventListener('click',()=>alert('Lägg till ljudfiler och välj ett ljud i listan. GO startar valt ljud. PAUS pausar eller fortsätter. STOPP stoppar och går till början. BACKA går direkt till början. NÄSTA väljer nästa ljud utan att starta det – tryck GO när du är redo. Använd pilarna för att flytta ljud och A–Ö för att sortera. Listor och ljud sparas på den här enheten.'));
+$('helpBtn').addEventListener('click',()=>alert('Lägg till ljudfiler och välj ett ljud i listan. GO startar valt ljud. PAUS pausar eller fortsätter. STOPP stoppar och går till början. BACKA går direkt till början. NÄSTA väljer nästa ljud utan att starta det. Använd pilarna för att flytta ljud och A–Ö för att sortera. Listor och ljud sparas på den här enheten.'));
 async function init(){
-  try{
-    db=await openDB();await refresh();setStatus('Redo');
-  }catch(e){
-    console.error(e);setStatus('Kunde inte öppna lagringen. Kontrollera att Safari tillåter webbplatsdata.');
-    showToast('Lagringen kunde inte startas');
-  }
+  try{db=await openDB();await refresh();setStatus('Redo');}
+  catch(error){console.error(error);setStatus('Kunde inte öppna lagringen. Kontrollera att Safari tillåter webbplatsdata.');showToast('Lagringen kunde inte startas');}
 }
 window.addEventListener('pagehide',()=>{audio.pause();releaseUrl();});
 init();
-if ('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 })();
+
 </script>
 </body>
 </html>
