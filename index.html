@@ -126,7 +126,6 @@ select{
   <div id="nowPlaying" class="now-name">Inget ljud valt</div>
   <div class="transport">
     <button id="backBtn" type="button">↶ BACKA</button>
-    <button id="nextBtn" type="button">NÄSTA ▶</button>
     <button id="stopBtn" type="button">■ STOPP</button>
     <button id="pauseBtn" type="button">Ⅱ PAUS</button>
     <button id="goBtn" class="green go" type="button">▶ GO</button>
@@ -261,6 +260,8 @@ function render(){
   $('pauseBtn').disabled=!selected;
   $('goBtn').disabled=!selected||busy;
   $('nextBtn').disabled=!selected||tracks.findIndex(t=>t.id===selectedTrackId)>=tracks.length-1||busy;
+  $('sortBtn').disabled=busy;
+  $('clearBtn').disabled=busy;
   $('renameList').disabled=lists.length===0;
   $('deleteList').disabled=lists.length<=1;
 }
@@ -299,24 +300,60 @@ async function removeTrack(track){
   if(selectedTrackId===track.id)selectedTrackId=null;
   await refresh(); showToast('Ljudet är borttaget');
 }
+async function persistReorderedTracks(reordered){
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('tracks','readwrite');
+    const store=tx.objectStore('tracks');
+    reordered.forEach((track,index)=>{
+      store.put({...track,order:index});
+    });
+    tx.oncomplete=resolve;
+    tx.onerror=()=>reject(tx.error||new Error('Lagringen misslyckades'));
+    tx.onabort=()=>reject(tx.error||new Error('Lagringen avbröts'));
+  });
+}
 async function moveTrack(index,delta){
   if(busy)return;
   const target=index+delta;
-  if(target<0||target>=tracks.length)return;
-  busy=true; render();
+  if(index<0||target<0||target>=tracks.length)return;
+  busy=true;
   try{
     const reordered=tracks.slice();
-    [reordered[index],reordered[target]]=[reordered[target],reordered[index]];
-    await saveOrder(reordered);
-    tracks=reordered.map((t,i)=>({...t,order:i}));
+    const [moving]=reordered.splice(index,1);
+    reordered.splice(target,0,moving);
+    await persistReorderedTracks(reordered);
+    tracks=reordered.map((track,i)=>({...track,order:i}));
     render();
-  }catch(e){console.error(e);showToast('Kunde inte flytta ljudet');await refresh();}
-  finally{busy=false;render();}
+    showToast('Ordningen är sparad');
+  }catch(error){
+    console.error('Flytta ljud:',error);
+    showToast('Kunde inte spara flytten');
+    await refresh();
+  }finally{
+    busy=false;
+    render();
+  }
 }
 async function sortTracks(){
+  if(busy)return;
   if(tracks.length<2){showToast('Det finns inte tillräckligt många ljud att sortera');return;}
-  const sorted=tracks.slice().sort((a,b)=>a.name.localeCompare(b.name,'sv',{numeric:true,sensitivity:'base'}));
-  await saveOrder(sorted); tracks=sorted.map((t,i)=>({...t,order:i})); render(); showToast('Listan är sorterad A–Ö');
+  busy=true;
+  try{
+    const sorted=tracks.slice().sort((a,b)=>
+      String(a.name||'').localeCompare(String(b.name||''),'sv',{numeric:true,sensitivity:'base'})
+    );
+    await persistReorderedTracks(sorted);
+    tracks=sorted.map((track,i)=>({...track,order:i}));
+    render();
+    showToast('Listan är sorterad A–Ö');
+  }catch(error){
+    console.error('Sortera ljud:',error);
+    showToast('Kunde inte spara sorteringen');
+    await refresh();
+  }finally{
+    busy=false;
+    render();
+  }
 }
 async function addList(){
   const name=prompt('Vad ska den nya ljudlistan heta?','Ny ljudlista');
@@ -391,14 +428,7 @@ function backAudio(){
   if(!audio.src){playSelected();return;}
   audio.currentTime=0;setStatus('Tillbaka till början');
 }
-function nextTrack(){
-  const index=tracks.findIndex(t=>t.id===selectedTrackId);
-  if(index<0||index>=tracks.length-1)return;
-  audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';releaseUrl();
-  selectedTrackId=tracks[index+1].id;
-  render();
-  setStatus('Nästa ljud valt – tryck GO när du är redo');
-}
+
 audio.addEventListener('ended',()=>setStatus('Klart'));
 $('fileInput').addEventListener('change',e=>addFiles(e.target.files).catch(err=>{console.error(err);showToast('Kunde inte lägga till filerna');}));
 $('listSelect').addEventListener('change',async e=>{
@@ -415,7 +445,7 @@ $('nextBtn').addEventListener('click',nextTrack);
 $('pauseBtn').addEventListener('click',pauseAudio);
 $('stopBtn').addEventListener('click',stopAudio);
 $('backBtn').addEventListener('click',backAudio);
-$('nextBtn').addEventListener('click',nextTrack);
+
 $('helpBtn').addEventListener('click',()=>alert('Lägg till ljudfiler och välj ett ljud i listan. GO startar valt ljud. PAUS pausar eller fortsätter. STOPP stoppar och går till början. BACKA går direkt till början. NÄSTA väljer nästa ljud utan att starta det – tryck GO när du är redo. Använd pilarna för att flytta ljud och A–Ö för att sortera. Listor och ljud sparas på den här enheten.'));
 async function init(){
   try{
