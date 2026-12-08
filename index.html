@@ -83,6 +83,9 @@ select{
  .panel{padding:18px}
  .track{padding:12px}
 }
+@media (max-width:420px){
+  .transport button{padding:7px 3px;font-size:11px;min-height:54px}
+}
 </style>
 </head>
 <body>
@@ -127,6 +130,7 @@ select{
     <button id="stopBtn" type="button">■ STOPP</button>
     <button id="pauseBtn" type="button">Ⅱ PAUS</button>
     <button id="goBtn" class="green go" type="button">▶ GO</button>
+    <button id="nextBtn" type="button">NÄSTA ▶</button>
   </div>
   <div id="status" class="status">Redo</div>
 </section>
@@ -256,6 +260,7 @@ function render(){
   $('stopBtn').disabled=!selected;
   $('pauseBtn').disabled=!selected;
   $('goBtn').disabled=!selected||busy;
+  $('nextBtn').disabled=!selected||tracks.findIndex(t=>t.id===selectedTrackId)>=tracks.length-1||busy;
   $('renameList').disabled=lists.length===0;
   $('deleteList').disabled=lists.length<=1;
 }
@@ -361,6 +366,18 @@ async function playSelected(){
     await audio.play();setStatus('Spelar: '+track.name);
   }catch(e){console.error(e);setStatus('Kunde inte spela ljudet. Tryck GO igen.');}
 }
+function nextTrack(){
+  const index=tracks.findIndex(t=>t.id===selectedTrackId);
+  if(index<0||index>=tracks.length-1)return;
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
+  audio.dataset.trackId='';
+  releaseUrl();
+  selectedTrackId=tracks[index+1].id;
+  render();
+  setStatus('Nästa ljud valt – tryck GO när du är redo');
+}
 function pauseAudio(){
   if(!audio.src)return;
   if(audio.paused){audio.play().then(()=>setStatus('Spelar')).catch(()=>setStatus('Tryck GO för att starta'));}
@@ -394,6 +411,7 @@ $('deleteList').addEventListener('click',()=>deleteList().catch(console.error));
 $('sortBtn').addEventListener('click',()=>sortTracks().catch(console.error));
 $('clearBtn').addEventListener('click',()=>clearList().catch(console.error));
 $('goBtn').addEventListener('click',playSelected);
+$('nextBtn').addEventListener('click',nextTrack);
 $('pauseBtn').addEventListener('click',pauseAudio);
 $('stopBtn').addEventListener('click',stopAudio);
 $('backBtn').addEventListener('click',backAudio);
