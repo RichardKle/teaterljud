@@ -56,7 +56,7 @@ footer{text-align:center;color:#71809a;font-size:12px;padding:14px}
  </section>
 
  <section class="panel">
-  <div class="row" style="align-items:center"><div><strong id="listHeading">Ljudlista</strong><div class="hint" id="countLabel">0 ljud</div></div><button class="secondary" id="sortBtn">↕ Sortera A–Ö / 01–99</button><button class="secondary" id="clearBtn">Rensa lista</button></div>
+  <div class="row" style="align-items:center"><div><strong id="listHeading">Ljudlista</strong><div class="hint" id="countLabel">0 ljud</div></div><button class="secondary" id="sortBtn" type="button">Sortera A–Ö / 01–10</button><button class="secondary" id="clearBtn">Rensa lista</button></div>
   <label class="filebtn" for="fileInput" style="margin-top:13px">＋ Lägg till ljudfiler</label>
   <input id="fileInput" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.aiff,.aif,.ogg" multiple>
   <div class="hint" style="margin-top:9px">Tips: välj flera filer samtidigt. Ljuden sparas i den här webbläsaren på telefonen.</div>
@@ -79,10 +79,24 @@ function loadShows(){return new Promise((resolve,reject)=>{const req=showTx().ge
 async function ensureDefaultShow(){let all=await loadShows();if(!all.some(x=>x.id==='default')){await new Promise((resolve,reject)=>{const r=showTx('readwrite').put({id:'default',name:(localStorage.getItem('teaterljud-show')||'Min föreställning'),created:Date.now()});r.onsuccess=resolve;r.onerror=()=>reject(r.error);});all=await loadShows();}shows=all;if(!shows.some(x=>x.id===activeShowId))activeShowId='default';renderShows();}
 function renderShows(){$('showSelect').innerHTML='';shows.forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name;$('showSelect').appendChild(o);});$('showSelect').value=activeShowId;$('listHeading').textContent=shows.find(x=>x.id===activeShowId)?.name||'Ljudlista';}
 function deleteTrack(id){return new Promise((resolve,reject)=>{const req=tx('readwrite').delete(id);req.onsuccess=resolve;req.onerror=()=>reject(req.error);});}
-function updateTrack(id,changes){return new Promise((resolve,reject)=>{const r=tx('readwrite').get(id);r.onsuccess=()=>{if(!r.result){reject(new Error('Ljudfilen hittades inte'));return;}Object.assign(r.result,changes);const w=tx('readwrite').put(r.result);w.onsuccess=resolve;w.onerror=()=>reject(w.error);};r.onerror=()=>reject(r.error);});}
-async function renameTrack(id){const track=tracks.find(x=>x.id===id);if(!track)return;const name=prompt('Nytt namn på ljudet:',track.name);if(name===null||!name.trim())return;await updateTrack(id,{name:name.trim()});await refresh();setStatus('Ljudet har bytt namn');}
-async function sortTracks(){if(tracks.length<2)return;const playingId=current>=0?tracks[current].id:null;tracks.sort((a,b)=>a.name.localeCompare(b.name,'sv',{numeric:true,sensitivity:'base'}));const t=db.transaction(STORE,'readwrite'),s=t.objectStore(STORE);tracks.forEach((x,k)=>{x.order=k;s.put(x)});t.oncomplete=()=>{current=playingId?tracks.findIndex(x=>x.id===playingId):-1;render();setStatus('Listan sorterades efter namn och nummer');};t.onerror=()=>setStatus('Kunde inte spara sorteringen. Försök igen.');}
-
+function updateTrack(track){return new Promise((resolve,reject)=>{const req=tx('readwrite').put(track);req.onsuccess=resolve;req.onerror=()=>reject(req.error);});}
+async function renameTrack(id){
+ const track=tracks.find(x=>x.id===id);if(!track)return;
+ const value=prompt('Nytt namn på ljudfilen:',track.name);if(value===null)return;
+ const name=value.trim();if(!name){alert('Namnet kan inte vara tomt.');return;}
+ track.name=name;await updateTrack(track);await refresh();
+ if(current>=0&&tracks[current]?.id===id)$('nowPlaying').textContent=name;
+ setStatus('Namnet har sparats.');
+}
+async function sortTracks(){
+ if(reorderBusy||tracks.length<2)return;
+ const collator=new Intl.Collator('sv',{numeric:true,sensitivity:'base'});
+ tracks.sort((a,b)=>collator.compare(a.name,b.name));
+ const t=db.transaction(STORE,'readwrite'),store=t.objectStore(STORE);
+ tracks.forEach((x,i)=>{x.order=i;store.put(x);});
+ t.oncomplete=()=>{render();setStatus('Ljuden har sorterats efter namn och nummer.');};
+ t.onerror=()=>{refresh();setStatus('Kunde inte spara sorteringen. Försök igen.');};
+}
 function setStatus(s){$('status').textContent=s;}
 function fmt(t){if(!Number.isFinite(t))return'—:—';let m=Math.floor(t/60),s=Math.floor(t%60);return `${m}:${String(s).padStart(2,'0')}`;}
 function render(){
@@ -92,11 +106,11 @@ function render(){
  const n=document.createElement('span');n.className='num';n.textContent=String(i+1);
  const name=document.createElement('div');name.className='trackname';name.textContent=t.name;const small=document.createElement('small');small.textContent=t.filename;name.appendChild(small);
  const play=document.createElement('button');play.className='secondary';play.textContent='Spela';play.onclick=()=>playTrack(i);
+ const rename=document.createElement('button');rename.className='secondary';rename.textContent='Byt namn';rename.onclick=()=>renameTrack(t.id);
  const up=document.createElement('button');up.className='secondary';up.textContent='↑';up.disabled=i===0||reorderBusy;up.onclick=()=>move(t.id,-1);
  const down=document.createElement('button');down.className='secondary';down.textContent='↓';down.disabled=i===tracks.length-1||reorderBusy;down.onclick=()=>move(t.id,1);
- const edit=document.createElement('button');edit.className='secondary';edit.textContent='Byt namn';edit.onclick=()=>renameTrack(t.id);
  const del=document.createElement('button');del.className='danger';del.textContent='×';del.setAttribute('aria-label','Ta bort');del.onclick=()=>remove(i);
- li.append(n,name,play,edit,up,down,del);$('trackList').appendChild(li);
+ li.append(n,name,play,rename,up,down,del);$('trackList').appendChild(li);
  });
  $('goBtn').disabled=!tracks.length;$('prevBtn').disabled=!tracks.length||current<=0;$('pauseBtn').disabled=current<0;$('stopBtn').disabled=current<0;$('backBtn').disabled=current<0;$('nextBtn').disabled=!tracks.length;
 }
@@ -108,6 +122,7 @@ function stop(){audio.pause();audio.currentTime=0;isPaused=false;$('pauseBtn').t
 function move(trackId,delta){if(reorderBusy)return;const i=tracks.findIndex(x=>x.id===trackId),j=i+delta;if(i<0||j<0||j>=tracks.length)return;reorderBusy=true;const a=tracks[i],b=tracks[j];tracks[i]=b;tracks[j]=a;if(current===i)current=j;else if(current===j)current=i;render();const t=db.transaction(STORE,'readwrite'),s=t.objectStore(STORE);tracks.forEach((x,k)=>{x.order=k;s.put(x)});t.oncomplete=()=>{reorderBusy=false;render();};t.onerror=()=>{reorderBusy=false;refresh();setStatus('Kunde inte spara den nya ordningen. Försök igen.');};}
 async function remove(i){if(!confirm(`Ta bort "${tracks[i].name}"?`))return;if(current===i){stop();current=-1;releaseUrl();$('nowPlaying').textContent='Inget ljud valt';}await deleteTrack(tracks[i].id);await refresh();}
 $('fileInput').addEventListener('change',async e=>{const files=[...e.target.files];for(const f of files){if(f.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|aiff|aif|ogg)$/i.test(f.name))await saveTrack(f);}await refresh();setStatus(`${files.length} fil(er) tillagda`);e.target.value='';});
+$('sortBtn').onclick=sortTracks;
 $('goBtn').onclick=playNext;
 $('nextBtn').onclick=()=>{if(current<tracks.length-1){current++;$('nowPlaying').textContent=tracks[current].name;setStatus(`Nästa ljud: ${tracks[current].name}`);render();}else{current=-1;$('nowPlaying').textContent='Inget ljud valt';setStatus('Tillbaka till början av listan');render();}};
 $('prevBtn').onclick=()=>playTrack(current-1);
@@ -122,7 +137,7 @@ $('backBtn').onclick=()=>{
  $('progressBar').style.width='0%';
  setStatus('Tillbaka på 0:00. Tryck GO när du vill starta.');
 };
-$('sortBtn').onclick=sortTracks;\n$('clearBtn').onclick=async()=>{if(!tracks.length)return;if(!confirm('Ta bort alla ljud från den här listan?'))return;stop();current=-1;releaseUrl();const t=db.transaction(STORE,'readwrite'),s=t.objectStore(STORE);tracks.forEach(x=>s.delete(x.id));t.oncomplete=()=>{refresh();$('nowPlaying').textContent='Inget ljud valt';setStatus('Listan är rensad');};};
+$('clearBtn').onclick=async()=>{if(!tracks.length)return;if(!confirm('Ta bort alla ljud från den här listan?'))return;stop();current=-1;releaseUrl();const t=db.transaction(STORE,'readwrite'),s=t.objectStore(STORE);tracks.forEach(x=>s.delete(x.id));t.oncomplete=()=>{refresh();$('nowPlaying').textContent='Inget ljud valt';setStatus('Listan är rensad');};};
 $('showSelect').onchange=async()=>{stop();current=-1;releaseUrl();activeShowId=$('showSelect').value;$('nowPlaying').textContent='Inget ljud valt';await refresh();setStatus('Öppnade listan '+(shows.find(x=>x.id===activeShowId)?.name||''));};
 $('newShowBtn').onclick=async()=>{const name=prompt('Vad ska den nya ljudlistan heta?');if(!name||!name.trim())return;const id='show-'+Date.now();await new Promise((resolve,reject)=>{const r=showTx('readwrite').add({id,name:name.trim(),created:Date.now()});r.onsuccess=resolve;r.onerror=()=>reject(r.error);});activeShowId=id;current=-1;stop();releaseUrl();await ensureDefaultShow();await refresh();$('nowPlaying').textContent='Inget ljud valt';setStatus('Ny lista skapad: '+name.trim());};
 $('renameBtn').onclick=async()=>{const currentShow=shows.find(x=>x.id===activeShowId);if(!currentShow)return;const name=prompt('Nytt namn på listan:',currentShow.name);if(!name||!name.trim())return;currentShow.name=name.trim();await new Promise((resolve,reject)=>{const r=showTx('readwrite').put(currentShow);r.onsuccess=resolve;r.onerror=()=>reject(r.error);});await ensureDefaultShow();setStatus('Listan har bytt namn');};
