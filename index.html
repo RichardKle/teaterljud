@@ -444,7 +444,21 @@ function nextTrack(){
   selectedTrackId=tracks[index+1].id;render();
   setStatus('Nästa ljud valt – tryck GO när du är redo');
 }
-audio.addEventListener('ended',()=>setStatus('Klart'));
+audio.addEventListener('ended',()=>{
+  const index=tracks.findIndex(t=>t.id===selectedTrackId);
+  if(index>=0 && index<tracks.length-1){
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    audio.dataset.trackId='';
+    releaseUrl();
+    selectedTrackId=tracks[index+1].id;
+    render();
+    setStatus('Nästa ljud valt – tryck GO när du är redo');
+  } else {
+    setStatus('Listan är slut – alla ljud spelade');
+  }
+});
 $('fileInput').addEventListener('change',e=>addFiles(e.target.files).catch(error=>{console.error(error);showToast('Kunde inte lägga till filerna');}));
 $('listSelect').addEventListener('change',async e=>{
   audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';releaseUrl();
