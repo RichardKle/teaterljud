@@ -66,14 +66,14 @@ select{
 .track-name{font-weight:650;overflow-wrap:anywhere;line-height:1.25}
 .track-meta{font-size:12px;color:var(--muted);margin-top:3px}
 .track-actions{display:flex;gap:5px;align-items:center}
-.track-actions button{width:33px;min-height:36px;padding:0;font-size:16px}
+.track-actions button{width:35px;min-height:36px;padding:0;font-size:17px}
 .empty{padding:25px 12px;text-align:center;color:var(--muted);line-height:1.5}
 .player{text-align:center}
 .now-label{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--muted)}
 .now-name{font-size:20px;font-weight:800;overflow-wrap:anywhere;margin:7px 0 15px;min-height:25px}
 .transport{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-.transport button{min-height:58px;font-size:13px;padding:7px 3px}
-.transport .go{font-size:18px}
+.transport button{align-self:center;min-height:58px;font-size:13px;padding:7px 3px}
+.transport .go{min-height:80px;font-size:26px;font-weight:900;letter-spacing:.4px;box-shadow:0 0 0 3px #32c48d44,0 6px 16px #0005;z-index:1}
 .status{color:var(--muted);font-size:13px;min-height:19px;margin-top:11px}
 .hint{color:var(--muted);font-size:12px;line-height:1.45;margin:10px 2px 0}
 #toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#f4bd50;color:#17202c;padding:10px 16px;border-radius:999px;font-weight:750;font-size:13px;box-shadow:0 5px 25px #0005;opacity:0;pointer-events:none;transition:opacity .18s;max-width:90vw;text-align:center}
@@ -85,6 +85,7 @@ select{
 }
 @media (max-width:420px){
   .transport button{padding:7px 3px;font-size:11px;min-height:54px}
+  .transport .go{min-height:74px;font-size:23px}
 }
 </style>
 </head>
@@ -251,7 +252,6 @@ function render(){
         actionButton('↑','Flytta upp',index===0,()=>moveTrack(index,-1)),
         actionButton('↓','Flytta ner',index===tracks.length-1,()=>moveTrack(index,1)),
         actionButton('✎','Byt namn',false,()=>renameTrack(track)),
-        actionButton('⧉','Kopiera ljud',false,()=>duplicateTrack(track,index)),
         actionButton('×','Ta bort ljud',false,()=>removeTrack(track))
       );
       item.append(main,actions); container.appendChild(item);
@@ -310,44 +310,6 @@ async function addFiles(fileList){
   await refresh();
   showToast(files.length===1?'Ljudet har lagts till':files.length+' ljud har lagts till');
 }
-async function duplicateTrack(track,index){
-  if(busy)return;
-  busy=true;render();
-  try{
-    const copy={...track,id:makeId(),audioId:track.audioId||track.id,
-      name:track.name+' (kopia)',order:index+1,created:Date.now()};
-    const reordered=tracks.slice();
-    reordered.splice(index+1,0,copy);
-    await saveMetadata(reordered);
-    tracks=reordered.map((item,i)=>({...item,order:i}));
-    selectedTrackId=copy.id;
-    render();showToast('Kopian har lagts till');
-  }catch(error){
-    console.error('Kopiering misslyckades',error);
-    showToast('Kunde inte kopiera ljudet');await refresh();
-  }finally{busy=false;render();}
-}
-async function deleteTracks(ids){
-  if(!ids.length)return;
-  await new Promise((resolve,reject)=>{
-    const tx=db.transaction(['trackMeta','audioFiles'],'readwrite');
-    const metaStore=tx.objectStore('trackMeta');
-    const audioStore=tx.objectStore('audioFiles');
-    const allReq=metaStore.getAll();
-    allReq.onsuccess=()=>{
-      const removed=new Set(ids);
-      const all=allReq.result;
-      const remaining=all.filter(item=>!removed.has(item.id));
-      const audioIds=new Set(ids.map(id=>{const item=all.find(t=>t.id===id);return item?(item.audioId||item.id):id;}));
-      ids.forEach(id=>metaStore.delete(id));
-      audioIds.forEach(audioId=>{if(!remaining.some(item=>(item.audioId||item.id)===audioId))audioStore.delete(audioId);});
-    };
-    allReq.onerror=()=>{try{tx.abort();}catch(_){}};
-    tx.oncomplete=resolve;
-    tx.onerror=()=>reject(tx.error||new Error('Kunde inte ta bort ljudet'));
-    tx.onabort=()=>reject(tx.error||new Error('Borttagningen avbröts'));
-  });
-}
 async function renameTrack(track){
   const value=prompt('Nytt namn på ljudet:',track.name);
   if(value===null)return;
@@ -361,12 +323,15 @@ async function renameTrack(track){
 async function removeTrack(track){
   if(!confirm('Ta bort "'+track.name+'" från listan?'))return;
   try{
-    if(audio.dataset.trackId===track.id || audio.dataset.trackId===(track.audioId||track.id)){
-      audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';releaseUrl();
-    }
-    await deleteTracks([track.id]);
+    if(audio.dataset.trackId===track.id){audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';releaseUrl();}
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(['trackMeta','audioFiles'],'readwrite');
+      tx.objectStore('trackMeta').delete(track.id);
+      tx.objectStore('audioFiles').delete(track.id);
+      tx.oncomplete=resolve; tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);
+    });
     if(selectedTrackId===track.id)selectedTrackId=null;
-    await refresh();showToast('Ljudet är borttaget');
+    await refresh(); showToast('Ljudet är borttaget');
   }catch(error){console.error(error);showToast('Kunde inte ta bort ljudet');}
 }
 async function moveTrack(index,delta){
@@ -428,10 +393,10 @@ async function deleteList(){
   if(ids.includes(audio.dataset.trackId)){
     audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';releaseUrl();
   }
-  await deleteTracks(ids);
   await new Promise((resolve,reject)=>{
-    const tx=db.transaction('lists','readwrite');
+    const tx=db.transaction(['lists','trackMeta','audioFiles'],'readwrite');
     tx.objectStore('lists').delete(activeListId);
+    ids.forEach(id=>{tx.objectStore('trackMeta').delete(id);tx.objectStore('audioFiles').delete(id);});
     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
   });
   activeListId=null;selectedTrackId=null;await refresh();showToast('Listan är borttagen');
@@ -440,7 +405,11 @@ async function clearList(){
   if(!tracks.length)return;
   if(!confirm('Ta bort alla ljud i den här listan?'))return;
   const ids=tracks.map(t=>t.id);
-  await deleteTracks(ids);
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction(['trackMeta','audioFiles'],'readwrite');
+    ids.forEach(id=>{tx.objectStore('trackMeta').delete(id);tx.objectStore('audioFiles').delete(id);});
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+  });
   audio.pause();audio.removeAttribute('src');audio.load();audio.dataset.trackId='';releaseUrl();
   selectedTrackId=null;await refresh();setStatus('Listan är tömd');showToast('Alla ljud är borttagna');
 }
@@ -448,7 +417,7 @@ async function playSelected(){
   const track=tracks.find(t=>t.id===selectedTrackId);if(!track)return;
   try{
     if(audio.dataset.trackId!==track.id){
-      const stored=await getOne('audioFiles',track.audioId||track.id);
+      const stored=await getOne('audioFiles',track.id);
       if(!stored||!stored.blob)throw new Error('Ljudfilen saknas i lagringen');
       audio.pause();releaseUrl();currentUrl=URL.createObjectURL(stored.blob);
       audio.src=currentUrl;audio.dataset.trackId=track.id;audio.currentTime=0;
